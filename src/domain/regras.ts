@@ -1,0 +1,155 @@
+// Regras do processo: etapas de cada item, prazos, atrasos e quem pode fazer o quê.
+// As mesmas permissões existem no banco (pode_registrar_etapa) — aqui elas só
+// decidem o que a tela mostra.
+import type { Dados, Etapa, Evento, Followup, Item, Oferta, Pedido, Perfil } from './tipos';
+import { ACOES, ETAPAS } from './tipos';
+
+export const DIA = 86_400_000;
+
+export const p2 = (n: number) => String(n).padStart(2, '0');
+export const fmtData = (t: number | string) => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`; };
+export const fmtCurta = (t: number | string) => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`; };
+export const fmtDataHora = (t: number | string) => { const d = new Date(t); return `${fmtCurta(t)} às ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+/** Data local no formato AAAA-MM-DD */
+export const hojeISO = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+/** 'AAAA-MM-DD' → dd/mm/aaaa, sem o desvio de fuso do new Date() */
+export const fmtDia = (iso: string) => iso.split('-').reverse().join('/');
+/** fim do dia local de uma data AAAA-MM-DD */
+export const fimDoDia = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999).getTime(); };
+export const relativo = (t: number | string, agora = Date.now()) => {
+  const m = Math.round((agora - new Date(t).getTime()) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} h` : `${Math.round(h / 24)} d`;
+};
+
+export const prazoTexto = (dias: number, uteis: boolean) =>
+  `${dias} ${uteis ? (dias === 1 ? 'dia útil' : 'dias úteis') : (dias === 1 ? 'dia' : 'dias')}`;
+
+/** Soma o prazo a partir de um instante; em dias úteis pula sábados e domingos. */
+export function somaPrazo(inicio: number, dias: number, uteis: boolean): number {
+  if (!uteis) return inicio + dias * DIA;
+  const d = new Date(inicio);
+  let n = dias;
+  while (n > 0) {
+    d.setDate(d.getDate() + 1);
+    if (d.getDay() % 6 !== 0) n--;
+  }
+  return d.getTime();
+}
+
+/** Sequência de etapas de um item, conforme quem faz e como chega ao cliente. */
+export function etapasDoItem(item: Pick<Item, 'interno'>, pedido: Pick<Pedido, 'logistica'>): Etapa[] {
+  return [
+    ...(pedido.logistica === 'motorista' ? ['retirada' as const] : []),
+    ...(item.interno ? (['servico', 'pronto', 'entregue'] as const) : (['enviado', 'servico', 'pronto', 'recebido', 'entregue'] as const)),
+  ];
+}
+
+/** Etapa em que o serviço conta como concluído (para prazo e indicadores). */
+export const etapaConcluida = (item: Pick<Item, 'interno'>): Etapa => (item.interno ? 'pronto' : 'recebido');
+
+/** Etapa atual a partir do histórico: a mais recente; cancelamento vale sempre. */
+export function etapaAtual(eventos: Evento[], fallback: Etapa): Etapa {
+  if (!eventos.length) return fallback;
+  if (eventos.some(e => e.etapa === 'cancelado')) return 'cancelado';
+  return [...eventos].sort((a, b) => a.em.localeCompare(b.em) || a.id.localeCompare(b.id)).at(-1)!.etapa;
+}
+
+/** Ofertas de empresas que atendem a loja para um serviço (e tipo de tapete). */
+export function ofertasPara(dados: Dados, servicoId: string, tipo: string, lojaId: string) {
+  const serv = dados.servicos.find(s => s.id === servicoId);
+  return dados.empresas
+    .filter(e => e.lojas.includes(lojaId))
+    .map(e => ({
+      empresa: e,
+      oferta: dados.ofertas.find(o => o.empresa_id === e.id && o.servico_id === servicoId
+        && (serv?.categoria !== 'tapete' || !o.tipos.length || o.tipos.includes(tipo))),
+    }))
+    .filter((x): x is { empresa: typeof x.empresa; oferta: Oferta } => !!x.oferta);
+}
+
+export interface InfoItem {
+  etapas: Etapa[];
+  indice: number;
+  proxima: Etapa | null;
+  inicio: number | null;     // quando o serviço começou a contar (primeira etapa depois da retirada)
+  prazo: number | null;      // prazo original
+  concluidoEm: number | null;
+  atrasado: boolean;         // hoje, pelo prazo original
+  diasAtraso: number;
+  pronto: boolean;           // pronto para o cliente
+  pode: boolean;             // a pessoa logada pode registrar a próxima etapa
+  acao: string;
+  aguardando: string;
+  prazoTexto: string;
+  novoPrazo: string | null;  // prazo prometido no último follow-up (AAAA-MM-DD)
+  novoPrazoVencido: boolean;
+}
+
+export function infoItem(item: Item, pedido: Pedido, eventos: Evento[], followups: Followup[], eu: Perfil | null, agora = Date.now()): InfoItem {
+  const evs = [...eventos].sort((a, b) => a.em.localeCompare(b.em));
+  const ets = etapasDoItem(item, pedido);
+  const cancelado = item.etapa === 'cancelado';
+  const indice = ets.indexOf(item.etapa);
+  const proxima = cancelado ? null : ets[indice + 1] ?? null;
+  const ini = evs.find(e => e.etapa !== 'retirada' && e.etapa !== 'cancelado');
+  const inicio = ini ? new Date(ini.em).getTime() : null;
+  const prazo = inicio != null ? somaPrazo(inicio, item.prazo_dias, item.prazo_uteis) : null;
+  const fim = evs.find(e => e.etapa === etapaConcluida(item));
+  const concluidoEm = fim ? new Date(fim.em).getTime() : null;
+  const idxConcluida = ets.indexOf(etapaConcluida(item));
+  const atrasado = !cancelado && prazo != null && indice < idxConcluida && agora > prazo;
+  const diasAtraso = atrasado ? Math.max(1, Math.ceil((agora - prazo!) / DIA)) : 0;
+  const pronto = !cancelado && (item.etapa === 'recebido' || (item.interno && item.etapa === 'pronto'));
+
+  let pode = false;
+  if (proxima && eu && eu.status === 'ativo') {
+    const r = eu.papel, mesmaLoja = pedido.loja_id === eu.loja_id;
+    if (r === 'admin') pode = true;
+    else if (item.etapa === 'retirada') pode = (r === 'mot' && pedido.logistica === 'motorista') || (r === 'resp' && mesmaLoja);
+    else if (proxima === 'entregue') pode = (r === 'resp' && mesmaLoja) || (pedido.logistica === 'motorista' ? r === 'mot' : (r === 'vend' && pedido.vendedor_id === eu.id));
+    else pode = r !== 'mot' && mesmaLoja;
+  }
+  let aguardando = '';
+  if (proxima && !pode) {
+    if (item.etapa === 'retirada') aguardando = 'Aguardando o motorista retirar na casa do cliente.';
+    else if (proxima === 'entregue') aguardando = pedido.logistica === 'motorista' ? 'O motorista marca a entrega.' : 'O vendedor marca a entrega ao cliente.';
+  }
+  const comPrazo = [...followups].filter(f => f.novo_prazo).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+  const novoPrazo = comPrazo.length ? comPrazo.at(-1)!.novo_prazo : null;
+  return {
+    etapas: ets, indice, proxima, inicio, prazo, concluidoEm, atrasado, diasAtraso, pronto, pode,
+    acao: item.etapa === 'retirada' ? 'Tirar fotos e confirmar retirada' : (proxima ? ACOES[proxima] ?? ETAPAS[proxima] : ''),
+    aguardando,
+    prazoTexto: prazo ? `até ${fmtCurta(prazo)} (${prazoTexto(item.prazo_dias, item.prazo_uteis)})` : prazoTexto(item.prazo_dias, item.prazo_uteis),
+    novoPrazo,
+    novoPrazoVencido: !!novoPrazo && !concluidoEm && !cancelado && agora > fimDoDia(novoPrazo),
+  };
+}
+
+/** Quem pode cancelar um item. */
+export const podeCancelar = (item: Item, pedido: Pedido, eu: Perfil | null) =>
+  !!eu && !['entregue', 'cancelado'].includes(item.etapa)
+  && (eu.papel === 'admin' || (eu.papel === 'resp' && eu.loja_id === pedido.loja_id) || (eu.papel === 'vend' && pedido.vendedor_id === eu.id));
+
+/** O follow-up é do vendedor do pedido, para itens atrasados ainda não concluídos. */
+export const podeFollowup = (pedido: Pedido, info: InfoItem, eu: Perfil | null) =>
+  !!eu && eu.papel === 'vend' && pedido.vendedor_id === eu.id && info.atrasado;
+
+/** Pedidos que cada papel enxerga (o banco aplica a mesma regra). */
+export function pedidosVisiveis(dados: Dados, eu: Perfil): Pedido[] {
+  switch (eu.papel) {
+    case 'admin': return dados.pedidos;
+    case 'mot': return dados.pedidos.filter(p => p.logistica === 'motorista');
+    case 'vend': return dados.pedidos.filter(p => p.vendedor_id === eu.id);
+    default: return dados.pedidos.filter(p => p.loja_id === eu.loja_id);
+  }
+}
+
+export const tituloItem = (dados: Dados, it: Item) => {
+  const s = dados.servicos.find(x => x.id === it.servico_id);
+  return (s?.nome ?? 'Serviço') + (s?.categoria === 'tapete' && it.tipo ? ' ' + it.tipo.toLowerCase() : '');
+};
+export const nomeCurto = (dados: Dados, it: Item) => (it.lacre ? `Tapete #${it.lacre}` : tituloItem(dados, it));

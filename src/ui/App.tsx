@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useState } from 'react';
+import { app, useApp } from '../data/sincronizacao';
+import { avisosPara, naoLidos } from '../domain/avisos';
+import type { Perfil as TPerfil } from '../domain/tipos';
+import { Icone, Marca, NavCtx, ToastProvider, type Aba, type Nav } from './comum';
+import { AguardandoAprovacao, Login, NaoConfigurado } from './Entrada';
+import { Avisos } from './telas/Avisos';
+import { Empresas } from './telas/Empresas';
+import { Inicio } from './telas/Inicio';
+import { NovoPedido } from './telas/NovoPedido';
+import { PedidoDetalhe } from './telas/Pedido';
+import { Painel } from './telas/Painel';
+import { Pedidos } from './telas/Pedidos';
+import { Perfil } from './telas/Perfil';
+
+function abasDo(eu: TPerfil): { aba: Aba; rotulo: string; curto: string }[] {
+  return [
+    { aba: 'inicio', rotulo: eu.papel === 'mot' ? 'Entregas' : 'Início', curto: eu.papel === 'mot' ? 'Entregas' : 'Início' },
+    ...(eu.papel !== 'mot' ? [{ aba: 'pedidos' as const, rotulo: 'Pedidos', curto: 'Pedidos' }] : []),
+    { aba: 'avisos', rotulo: 'Avisos', curto: 'Avisos' },
+    ...(eu.papel === 'admin' ? [{ aba: 'painel' as const, rotulo: 'Painel de qualidade', curto: 'Painel' }, { aba: 'empresas' as const, rotulo: 'Empresas e serviços', curto: 'Empresas' }] : []),
+    { aba: 'perfil', rotulo: 'Perfil', curto: 'Perfil' },
+  ];
+}
+
+function Casca({ eu }: { eu: TPerfil }) {
+  const { dados } = useApp();
+  const [nav, setNav] = useState<Nav>({ aba: 'inicio', tela: 'principal' });
+  const ir = useCallback((n: Partial<Nav>) => { setNav(atual => ({ ...atual, ...n, loja: n.loja })); window.scrollTo(0, 0); }, []);
+  const abas = abasDo(eu);
+  const pendentes = naoLidos(avisosPara(dados, eu), dados.lidos);
+
+  // Botão voltar do celular fecha o pedido aberto em vez de sair do app
+  useEffect(() => {
+    if (nav.tela === 'principal') return;
+    history.pushState({ tela: nav.tela }, '');
+    const voltar = () => setNav(a => ({ ...a, tela: 'principal' }));
+    window.addEventListener('popstate', voltar);
+    return () => window.removeEventListener('popstate', voltar);
+  }, [nav.tela, nav.pedidoId]);
+
+  let tela;
+  if (nav.tela === 'pedido' && nav.pedidoId) tela = <PedidoDetalhe eu={eu} pedidoId={nav.pedidoId} />;
+  else if (nav.tela === 'novo') tela = <NovoPedido eu={eu} />;
+  else if (nav.aba === 'pedidos') tela = <Pedidos key={nav.loja ?? 'todas'} eu={eu} />;
+  else if (nav.aba === 'avisos') tela = <Avisos eu={eu} />;
+  else if (nav.aba === 'painel' && eu.papel === 'admin') tela = <Painel />;
+  else if (nav.aba === 'empresas' && eu.papel === 'admin') tela = <Empresas />;
+  else if (nav.aba === 'perfil') tela = <Perfil eu={eu} />;
+  else tela = <Inicio eu={eu} />;
+
+  const botao = (a: (typeof abas)[number], lateral: boolean) => (
+    <button key={a.aba} className={`aba${nav.aba === a.aba && nav.tela === 'principal' ? ' ativa' : ''}`} aria-current={nav.aba === a.aba ? 'page' : undefined}
+      onClick={() => ir({ aba: a.aba, tela: 'principal' })}>
+      <Icone nome={a.aba} tam={22} />{lateral ? a.rotulo : a.curto}
+      {a.aba === 'avisos' && pendentes > 0 && <span className="selo" aria-label={`${pendentes} não lidos`}>{pendentes}</span>}
+    </button>
+  );
+
+  return (
+    <NavCtx.Provider value={{ nav, ir }}>
+      <div className="app">
+        <nav className="lateral" aria-label="Menu"><Marca />{abas.map(a => botao(a, true))}</nav>
+        <main className="conteudo">{tela}</main>
+        <nav className="abas" aria-label="Menu">{abas.map(a => botao(a, false))}</nav>
+      </div>
+    </NavCtx.Provider>
+  );
+}
+
+export default function App() {
+  const s = useApp();
+  let conteudo;
+  if (!app.backend.configurado) conteudo = <NaoConfigurado />;
+  else if (!s.carregado) conteudo = <div className="entrada-tela"><Marca /></div>;
+  else if (!s.sessao) conteudo = <Login />;
+  else if (!s.perfil) conteudo = s.sincronizando || s.online ? <div className="entrada-tela"><div className="entrada-caixa"><Marca /><p>Carregando seu cadastro…</p></div></div> : <AguardandoAprovacao perfil={null} />;
+  else if (s.perfil.status !== 'ativo') conteudo = <AguardandoAprovacao perfil={s.perfil} />;
+  else conteudo = <Casca eu={s.perfil} />;
+  return <ToastProvider>{conteudo}</ToastProvider>;
+}

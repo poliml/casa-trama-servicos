@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# App de página única: qualquer rota abre o index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1,0 +1,142 @@
+import { useRef, useState } from 'react';
+import { app, uid, useApp } from '../data/sincronizacao';
+import { baixar, planilhaXlsx, tabelaPdf } from '../domain/exportar';
+import { fmtData, fmtDia, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
+import { ETAPAS, type Dados, type Etapa, type Item, type Pedido, type Perfil } from '../domain/tipos';
+import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
+
+export interface ItemCompleto { item: Item; pedido: Pedido; info: InfoItem }
+
+/** Todos os itens dos pedidos dados, com prazo e situação calculados. */
+export function completar(dados: Dados, pedidos: Pedido[], eu: Perfil | null, agora = Date.now()): ItemCompleto[] {
+  return dados.itens.flatMap(item => {
+    const pedido = pedidos.find(p => p.id === item.pedido_id);
+    if (!pedido) return [];
+    return [{ item, pedido, info: infoItem(item, pedido, dados.eventos.filter(e => e.item_id === item.id), dados.followups.filter(f => f.item_id === item.id), eu, agora) }];
+  });
+}
+
+export const classeEtapa = (e: Etapa) => (['pronto', 'recebido'].includes(e) ? 'tag verde' : ['enviado', 'servico'].includes(e) ? 'tag laranja' : e === 'cancelado' ? 'tag contorno' : 'tag');
+
+/** Registra a próxima etapa (ou abre a confirmação de retirada com fotos). */
+export function useAcoes() {
+  const { perfil, dados } = useApp();
+  const toast = useToast();
+  const [retirada, setRetirada] = useState<ItemCompleto | null>(null);
+  function registrar(x: ItemCompleto, etapa: Etapa) {
+    if (!perfil) return;
+    void app.executar({ tipo: 'evento', evento: { id: uid(), item_id: x.item.id, etapa, em: new Date().toISOString(), por_nome: perfil.nome, por_id: perfil.id } });
+    const vend = dados.perfis.find(p => p.id === x.pedido.vendedor_id)?.nome;
+    toast(etapa === 'recebido' || (etapa === 'pronto' && x.item.interno) ? `${ETAPAS[etapa]} · ${vend ?? 'o vendedor'} será avisado(a)` : `${nomeCurto(dados, x.item)} · ${ETAPAS[etapa]}`);
+  }
+  const avancar = (x: ItemCompleto) => {
+    if (x.item.etapa === 'retirada') setRetirada(x);
+    else if (x.info.proxima) registrar(x, x.info.proxima);
+  };
+  const janela = retirada && <JanelaRetirada x={retirada} aoFechar={() => setRetirada(null)} aoConfirmar={() => { registrar(retirada, retirada.info.proxima!); setRetirada(null); }} />;
+  return { avancar, registrar, janela };
+}
+
+function JanelaRetirada({ x, aoFechar, aoConfirmar }: { x: ItemCompleto; aoFechar: () => void; aoConfirmar: () => void }) {
+  const { dados } = useApp();
+  const [erro, setErro] = useState('');
+  const fotos = dados.fotos.filter(f => f.item_id === x.item.id);
+  return (
+    <Janela titulo="Confirmar retirada" aoFechar={aoFechar}>
+      <div><strong>{tituloItem(dados, x.item)}</strong> · Pedido {x.pedido.numero}<div className="mudo">{x.item.descricao}</div></div>
+      <div className="rotulo">Fotos na retirada</div>
+      <div className="linha">{fotos.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} aoAdicionar={() => setErro('')} /></div>
+      {erro && <div className="erro">{erro}</div>}
+      <div className="linha">
+        <button className="btn btn-secundario" onClick={aoFechar}>Cancelar</button>
+        <button className="btn btn-primario" onClick={() => (fotos.length ? aoConfirmar() : setErro('Tire pelo menos uma foto antes de confirmar.'))}>Confirmar retirada</button>
+      </div>
+    </Janela>
+  );
+}
+
+/** Botão que abre a câmera (no celular) e guarda a foto no aparelho até subir. */
+export function BotaoFoto({ item, aoAdicionar }: { item: Item; aoAdicionar?: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+  return (
+    <>
+      <button type="button" className="foto" style={{ border: '2px dashed var(--line)', display: 'grid', placeItems: 'center', cursor: 'pointer', background: 'transparent' }} onClick={() => ref.current?.click()} aria-label="Adicionar foto">
+        <Icone nome="camera" />
+      </button>
+      <input ref={ref} type="file" accept="image/*" capture="environment" hidden onChange={async e => {
+        const f = e.target.files?.[0]; e.target.value = '';
+        if (!f) return;
+        try {
+          const blob = await reduzirFoto(f), id = uid();
+          await app.guardarFoto(id, blob);
+          await app.executar({ tipo: 'foto', foto: { id, item_id: item.id, caminho: `${item.id}/${id}.jpg`, criado_em: new Date().toISOString() } });
+          aoAdicionar?.();
+        } catch (x) { toast(String((x as Error).message)); }
+      }} />
+    </>
+  );
+}
+
+/** Linha de item usada nas listas do início, painel e avisos. */
+export function LinhaItem({ x, acao, mostrarLoja, mostrarEndereco, mostrarPrestador, aoAgir }: {
+  x: ItemCompleto; acao?: boolean; mostrarLoja?: boolean; mostrarEndereco?: boolean; mostrarPrestador?: boolean; aoAgir?: (x: ItemCompleto) => void;
+}) {
+  const { dados } = useApp();
+  const { ir } = useNav();
+  const loja = dados.lojas.find(l => l.id === x.pedido.loja_id)?.curto;
+  const semFollowup = x.info.atrasado && !dados.followups.some(f => f.item_id === x.item.id);
+  return (
+    <div className="cartao">
+      <button className="linha entre" style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => ir({ tela: 'pedido', pedidoId: x.pedido.id })}>
+        <div className="quebra">
+          <div style={{ fontWeight: 700 }}>{x.item.lacre && <span className="lacre"><small>#</small>{x.item.lacre} </span>}{tituloItem(dados, x.item)}</div>
+          <div className="pequeno mudo">Pedido {x.pedido.numero} · {x.pedido.cliente_nome}{mostrarLoja && loja ? ` · ${loja}` : ''}{mostrarPrestador ? ` · ${x.item.prestador}` : ''}</div>
+          {mostrarEndereco && <div className="pequeno">{x.pedido.cliente_end}</div>}
+          {x.info.novoPrazo && <div className="pequeno" style={{ color: 'var(--accent-700)', fontWeight: 600 }}>Prazo prometido: {fmtDia(x.info.novoPrazo)}{x.info.novoPrazoVencido ? ' (vencido)' : ''}</div>}
+        </div>
+        <div className="linha" style={{ gap: 6 }}>
+          {x.info.atrasado && <span className="tag forte">Atrasado {x.info.diasAtraso} {x.info.diasAtraso > 1 ? 'dias' : 'dia'}</span>}
+          {semFollowup && <span className="tag contorno">Sem follow-up</span>}
+          <span className={classeEtapa(x.item.etapa)}>{ETAPAS[x.item.etapa]}</span>
+        </div>
+      </button>
+      {(mostrarEndereco || acao) && (
+        <div className="linha">
+          {mostrarEndereco && <a className="btn btn-secundario" href={`tel:${x.pedido.cliente_tel.replace(/\D/g, '')}`}><Icone nome="telefone" tam={16} />{x.pedido.cliente_tel}</a>}
+          {acao && x.info.pode && aoAgir && <button className="btn btn-primario" onClick={() => aoAgir(x)}>{x.info.acao}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Exporta itens atrasados em Excel ou PDF para enviar às empresas prestadoras. */
+export function BotoesExportar({ itens, rotulo }: { itens: ItemCompleto[]; rotulo?: string }) {
+  const { dados } = useApp();
+  const toast = useToast();
+  const colunas = ['Lacre', 'Item', 'Serviço', 'Empresa', 'Enviado em', 'Dias de atraso'];
+  const linhas = () => itens.map(x => [
+    x.item.lacre || '—', x.item.descricao, tituloItem(dados, x.item), x.item.prestador,
+    x.info.inicio ? fmtData(x.info.inicio) : '—', x.info.diasAtraso,
+  ]);
+  const nome = `tapetes-e-moveis-atrasados-${hojeISO()}`;
+  const exportar = (tipo: 'xlsx' | 'pdf') => {
+    if (!itens.length) return toast('Nenhum item atrasado para exportar');
+    if (tipo === 'xlsx') baixar(planilhaXlsx([colunas, ...linhas()], 'Atrasados'), `${nome}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    else baixar(tabelaPdf('Itens atrasados', `Emitido em ${fmtData(Date.now())} · ${itens.length} item(ns) · atraso contado pelo prazo combinado com a empresa`,
+      [{ nome: 'Lacre', largura: 60 }, { nome: 'Item', largura: 200 }, { nome: 'Serviço', largura: 160 }, { nome: 'Empresa', largura: 160 }, { nome: 'Enviado em', largura: 80 }, { nome: 'Dias de atraso', largura: 102 }],
+      linhas()), `${nome}.pdf`, 'application/pdf');
+    toast(tipo === 'xlsx' ? 'Planilha exportada' : 'PDF exportado');
+  };
+  return (
+    <div className="cartao destaque">
+      <strong>{rotulo ?? `${itens.length} ${itens.length === 1 ? 'item atrasado' : 'itens atrasados'}`}</strong>
+      <span className="pequeno mudo">Exporte a lista para enviar às empresas prestadoras.</span>
+      <div className="linha">
+        <button className="btn btn-secundario" onClick={() => exportar('xlsx')}><Icone nome="baixar" tam={16} />Excel (.xlsx)</button>
+        <button className="btn btn-primario" onClick={() => exportar('pdf')}><Icone nome="baixar" tam={16} />PDF</button>
+      </div>
+    </div>
+  );
+}

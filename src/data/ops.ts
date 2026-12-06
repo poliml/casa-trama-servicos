@@ -1,0 +1,66 @@
+// Operações de escrita. Cada uma é aplicada na hora no aparelho (para funcionar
+// offline) e guardada numa fila até ser enviada ao Supabase.
+import { etapaAtual } from '../domain/regras';
+import type { Dados, Empresa, Evento, Followup, Foto, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
+
+export type Op =
+  | { tipo: 'pedido'; pedido: Pedido; itens: Item[]; eventos: Evento[] }
+  | { tipo: 'evento'; evento: Evento }
+  | { tipo: 'foto'; foto: Foto }                 // a imagem fica guardada no aparelho até subir
+  | { tipo: 'followup'; followup: Followup }
+  | { tipo: 'lido'; chaves: string[] }
+  | { tipo: 'empresa'; empresa: Empresa; ofertas: Oferta[] }
+  | { tipo: 'empresa_excluir'; id: string }
+  | { tipo: 'servico'; servico: Servico }
+  | { tipo: 'cadastro'; perfilId: string; aprovar: boolean };
+
+export interface OpNaFila { id: string; criadaEm: number; op: Op; tentativas: number }
+
+export const descreverOp = (op: Op): string => {
+  switch (op.tipo) {
+    case 'pedido': return `Pedido ${op.pedido.numero}`;
+    case 'evento': return `Mudança de etapa (${op.evento.etapa})`;
+    case 'foto': return 'Foto de item';
+    case 'followup': return `Follow-up (${op.followup.motivo})`;
+    case 'lido': return 'Avisos lidos';
+    case 'empresa': return `Empresa ${op.empresa.nome}`;
+    case 'empresa_excluir': return 'Exclusão de empresa';
+    case 'servico': return `Serviço ${op.servico.nome}`;
+    case 'cadastro': return op.aprovar ? 'Aprovação de cadastro' : 'Recusa de cadastro';
+  }
+};
+
+const semDuplicar = <T extends { id: string }>(lista: T[], novos: T[]) => [...lista.filter(x => !novos.some(n => n.id === x.id)), ...novos];
+
+/** Aplica a operação nos dados locais (sem tocar no original). */
+export function aplicar(d: Dados, op: Op): Dados {
+  switch (op.tipo) {
+    case 'pedido':
+      return { ...d, pedidos: semDuplicar(d.pedidos, [op.pedido]), itens: semDuplicar(d.itens, op.itens), eventos: semDuplicar(d.eventos, op.eventos) };
+    case 'evento': {
+      const eventos = semDuplicar(d.eventos, [op.evento]);
+      const doItem = eventos.filter(e => e.item_id === op.evento.item_id);
+      return {
+        ...d, eventos,
+        itens: d.itens.map(i => {
+          if (i.id !== op.evento.item_id) return i;
+          const etapa = etapaAtual(doItem, i.etapa);
+          const ultimo = doItem.filter(e => e.etapa === etapa).sort((a, b) => a.em.localeCompare(b.em)).at(-1);
+          return { ...i, etapa, etapa_em: ultimo?.em ?? i.etapa_em };
+        }),
+      };
+    }
+    case 'foto': return { ...d, fotos: semDuplicar(d.fotos, [op.foto]) };
+    case 'followup': return { ...d, followups: semDuplicar(d.followups, [op.followup]) };
+    case 'lido': return { ...d, lidos: [...new Set([...d.lidos, ...op.chaves])] };
+    case 'empresa':
+      return { ...d, empresas: semDuplicar(d.empresas, [op.empresa]), ofertas: [...d.ofertas.filter(o => o.empresa_id !== op.empresa.id), ...op.ofertas] };
+    case 'empresa_excluir':
+      return { ...d, empresas: d.empresas.filter(e => e.id !== op.id), ofertas: d.ofertas.filter(o => o.empresa_id !== op.id) };
+    case 'servico': return { ...d, servicos: semDuplicar(d.servicos, [op.servico]) };
+    case 'cadastro': {
+      const status: StatusCadastro = op.aprovar ? 'ativo' : 'recusado';
+      return { ...d, perfis: d.perfis.map(p => (p.id === op.perfilId ? { ...p, status } : p)) };
+    }
+  }
+}

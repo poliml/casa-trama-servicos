@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { avisosPara, naoLidos } from '../src/domain/avisos';
+import { planilhaXlsx, tabelaPdf } from '../src/domain/exportar';
+import { indicadores } from '../src/domain/indicadores';
+import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, somaPrazo } from '../src/domain/regras';
+import { aplicar } from '../src/data/ops';
+import { dadosVazios, type Dados, type Evento, type Item, type Pedido, type Perfil } from '../src/domain/tipos';
+
+const agora = new Date('2026-12-07T12:00:00').getTime(); // segunda-feira
+const t = (diasAtras: number) => new Date(agora - diasAtras * DIA).toISOString();
+const ana: Perfil = { id: 'u-ana', nome: 'Ana', email: '', papel: 'vend', loja_id: 'centro', status: 'ativo', criado_em: t(30) };
+const joao: Perfil = { ...ana, id: 'u-joao', nome: 'João', papel: 'func' };
+const admin: Perfil = { ...ana, id: 'u-adm', nome: 'Sofia', papel: 'admin', loja_id: null };
+const pedido: Pedido = { id: 'p1', numero: '4821', loja_id: 'centro', vendedor_id: 'u-ana', cliente_nome: 'Cliente', cliente_tel: '(00) 90000-0000', cliente_end: '', logistica: 'loja', criado_em: t(14) };
+const item = (id: string, etapa: Item['etapa'], extra: Partial<Item> = {}): Item => ({ id, pedido_id: 'p1', servico_id: 'tl', tipo: 'Sintético', lacre: '0427', descricao: 'Tapete', empresa_id: 'e1', prestador: 'Lavanderia Aurora', interno: false, prazo_dias: 10, prazo_uteis: false, etapa, etapa_em: t(1), criado_em: t(14), ...extra });
+const ev = (item_id: string, etapa: Item['etapa'], diasAtras: number): Evento => ({ id: `${item_id}-${etapa}`, item_id, etapa, em: t(diasAtras), por_nome: 'João', por_id: 'u-joao' });
+
+describe('prazos', () => {
+  it('soma dias úteis pulando o fim de semana', () => {
+    const sexta = new Date('2026-12-04T10:00:00').getTime();
+    expect(new Date(somaPrazo(sexta, 1, true)).getDay()).toBe(1);       // segunda
+    expect(new Date(somaPrazo(sexta, 5, true)).getDate()).toBe(11);     // sexta seguinte
+    expect(somaPrazo(sexta, 2, false)).toBe(sexta + 2 * DIA);
+  });
+  it('etapas mudam conforme quem faz e como o cliente recebe', () => {
+    expect(etapasDoItem({ interno: false }, { logistica: 'motorista' })).toEqual(['retirada', 'enviado', 'servico', 'pronto', 'recebido', 'entregue']);
+    expect(etapasDoItem({ interno: true }, { logistica: 'loja' })).toEqual(['servico', 'pronto', 'entregue']);
+  });
+  it('etapa atual segue o horário e o cancelamento vale sempre', () => {
+    expect(etapaAtual([ev('a', 'servico', 5), ev('a', 'enviado', 8)], 'enviado')).toBe('servico');
+    expect(etapaAtual([ev('a', 'cancelado', 9), ev('a', 'pronto', 1)], 'pronto')).toBe('cancelado');
+  });
+});
+
+describe('atraso e follow-up', () => {
+  const it1 = item('i1', 'servico');
+  const evs = [ev('i1', 'enviado', 13), ev('i1', 'servico', 12)];
+  it('fica atrasado depois do prazo original e mostra o prazo prometido', () => {
+    const info = infoItem(it1, pedido, evs, [{ id: 'f1', item_id: 'i1', data: '2026-12-05', por_nome: 'Ana', por_id: 'u-ana', motivo: 'Fila na empresa', obs: '', novo_prazo: '2026-12-10', criado_em: t(2) }], ana, agora);
+    expect(info.atrasado).toBe(true);
+    expect(info.diasAtraso).toBe(3);
+    expect(info.novoPrazo).toBe('2026-12-10');
+    expect(info.novoPrazoVencido).toBe(false);
+    expect(podeFollowup(pedido, info, ana)).toBe(true);
+    expect(podeFollowup(pedido, info, joao)).toBe(false);
+  });
+  it('equipe da loja avança; só o vendedor do pedido entrega ao cliente', () => {
+    expect(infoItem(it1, pedido, evs, [], joao, agora).pode).toBe(true);
+    expect(infoItem(it1, pedido, evs, [], { ...joao, loja_id: 'jardins' }, agora).pode).toBe(false);
+    const pronto = item('i2', 'recebido');
+    expect(infoItem(pronto, pedido, [ev('i2', 'enviado', 5), ev('i2', 'recebido', 1)], [], ana, agora).pode).toBe(true);
+    expect(infoItem(pronto, pedido, [ev('i2', 'enviado', 5), ev('i2', 'recebido', 1)], [], joao, agora).pode).toBe(false);
+  });
+});
+
+describe('indicadores, avisos e fila', () => {
+  const d: Dados = {
+    ...dadosVazios(),
+    lojas: [{ id: 'centro', nome: 'Casa Trama Centro', curto: 'Centro' }],
+    perfis: [ana, joao, admin, { ...joao, id: 'u-novo', nome: 'Tiago', status: 'pendente', papel: 'vend' }],
+    servicos: [{ id: 'tl', nome: 'Lavagem de tapete', categoria: 'tapete' }],
+    pedidos: [pedido],
+    itens: [item('a', 'recebido'), item('b', 'recebido'), item('c', 'servico')],
+    eventos: [ev('a', 'enviado', 40), ev('a', 'recebido', 33), ev('b', 'enviado', 40), ev('b', 'recebido', 25), ev('c', 'enviado', 13)],
+    followups: [{ id: 'f', item_id: 'c', data: '2026-12-05', por_nome: 'Ana', por_id: 'u-ana', motivo: 'Falta de insumo', obs: '', novo_prazo: null, criado_em: t(2) }],
+  };
+  it('calcula tempo médio, prazo, atrasos e motivos pelo prazo original', () => {
+    const ind = indicadores(d, d.pedidos, agora);
+    expect(ind.tempoMedio).toBe('11,0');   // 7 e 15 dias
+    expect(ind.noPrazo).toBe('50%');
+    expect(ind.atrasados.map(l => l.item.id)).toEqual(['c']);
+    expect(ind.semFollowup).toEqual([]);
+    expect(ind.motivos).toEqual([{ motivo: 'Falta de insumo', n: 1, largura: 100 }]);
+  });
+  it('avisa o vendedor quando chega e o admin sobre atraso e cadastro', () => {
+    const va = avisosPara(d, ana, agora);
+    expect(va.filter(a => a.tipo === 'chegou')).toHaveLength(2);
+    expect(naoLidos(va, [], agora)).toBe(0); // chegadas antigas não contam como novas
+    const recente = avisosPara(aplicar(d, { tipo: 'evento', evento: ev('c', 'recebido', 1) }), ana, agora);
+    expect(naoLidos(recente, [], agora)).toBe(1);
+    expect(naoLidos(recente, ['chegou:c-recebido'], agora)).toBe(0);
+    const ad = avisosPara(d, admin, agora);
+    expect(ad.some(a => a.tipo === 'atrasado')).toBe(true);
+    expect(ad.some(a => a.tipo === 'cadastro')).toBe(true);
+  });
+  it('aplica eventos da fila mantendo o histórico', () => {
+    const d2 = aplicar(d, { tipo: 'evento', evento: ev('c', 'pronto', 0) });
+    expect(d2.itens.find(i => i.id === 'c')!.etapa).toBe('pronto');
+    expect(d2.eventos.filter(e => e.item_id === 'c')).toHaveLength(2);
+    expect(aplicar(d2, { tipo: 'evento', evento: ev('c', 'pronto', 0) }).eventos).toHaveLength(d2.eventos.length);
+  });
+});
+
+describe('exportação', () => {
+  it('gera um .xlsx (zip) e um PDF válidos', () => {
+    const x = planilhaXlsx([['Lacre', 'Dias'], ['0427', 3]], 'Atrasados');
+    expect([x[0], x[1], x[2], x[3]]).toEqual([0x50, 0x4b, 3, 4]);
+    const p = new TextDecoder('latin1').decode(tabelaPdf('Itens atrasados', 'teste', [{ nome: 'Lacre', largura: 100 }], [['0427']]));
+    expect(p.startsWith('%PDF-1.4')).toBe(true);
+    expect(p.trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+});

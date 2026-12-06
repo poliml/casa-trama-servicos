@@ -10,7 +10,7 @@ const agora = new Date('2026-12-07T12:00:00').getTime(); // segunda-feira
 const t = (diasAtras: number) => new Date(agora - diasAtras * DIA).toISOString();
 const ana: Perfil = { id: 'u-ana', nome: 'Ana', email: '', papel: 'vend', loja_id: 'centro', status: 'ativo', criado_em: t(30) };
 const joao: Perfil = { ...ana, id: 'u-joao', nome: 'João', papel: 'func' };
-const admin: Perfil = { ...ana, id: 'u-adm', nome: 'Sofia', papel: 'admin', loja_id: null };
+const admin: Perfil = { ...ana, id: 'u-adm', nome: 'Administração', papel: 'admin', loja_id: null };
 const pedido: Pedido = { id: 'p1', numero: '4821', loja_id: 'centro', vendedor_id: 'u-ana', cliente_nome: 'Cliente', cliente_tel: '(00) 90000-0000', cliente_end: '', logistica: 'loja', criado_em: t(14) };
 const item = (id: string, etapa: Item['etapa'], extra: Partial<Item> = {}): Item => ({ id, pedido_id: 'p1', servico_id: 'tl', tipo: 'Sintético', lacre: '0427', descricao: 'Tapete', empresa_id: 'e1', prestador: 'Lavanderia Aurora', interno: false, prazo_dias: 10, prazo_uteis: false, etapa, etapa_em: t(1), criado_em: t(14), ...extra });
 const ev = (item_id: string, etapa: Item['etapa'], diasAtras: number): Evento => ({ id: `${item_id}-${etapa}`, item_id, etapa, em: t(diasAtras), por_nome: 'João', por_id: 'u-joao' });

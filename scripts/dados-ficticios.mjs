@@ -59,7 +59,7 @@ export const EMPRESAS = [
 
 // [nome, usuário, papel, loja, status]
 export const PESSOAS = [
-  ['Sofia', 'admin', 'admin', null, 'ativo'],
+  ['Administração', 'admin', 'admin', null, 'ativo'],
   ['Clara', 'clara', 'resp', 'centro', 'ativo'], ['Lúcia', 'lucia', 'resp', 'jardins', 'ativo'], ['Otávio', 'otavio', 'resp', 'litoral', 'ativo'],
   ['Ana', 'ana', 'vend', 'centro', 'ativo'], ['Bruno', 'bruno', 'vend', 'centro', 'ativo'], ['Carla', 'carla', 'vend', 'jardins', 'ativo'],
   ['Renata', 'renata', 'vend', 'jardins', 'ativo'], ['Diego', 'diego', 'vend', 'litoral', 'ativo'], ['Eduardo', 'eduardo', 'vend', 'litoral', 'ativo'],

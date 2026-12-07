@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { app, uid, useApp } from '../data/sincronizacao';
-import { baixar, planilhaXlsx, tabelaPdf } from '../domain/exportar';
+import { baixar, csv, planilhaXlsx, relatorioPdf } from '../domain/exportar';
 import { fmtData, fmtDia, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
 import { ETAPAS, type Dados, type Etapa, type Item, type Momento, type Pedido, type Perfil } from '../domain/tipos';
 import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
@@ -125,13 +125,22 @@ export function BotoesExportar({ itens, rotulo }: { itens: ItemCompleto[]; rotul
     x.info.inicio ? fmtData(x.info.inicio) : '—', x.info.diasAtraso,
   ]);
   const nome = `tapetes-e-moveis-atrasados-${hojeISO()}`;
-  const exportar = (tipo: 'xlsx' | 'pdf') => {
+  const exportar = (tipo: 'xlsx' | 'pdf' | 'csv') => {
     if (!itens.length) return toast('Nenhum item atrasado para exportar');
-    if (tipo === 'xlsx') baixar(planilhaXlsx([colunas, ...linhas()], 'Atrasados'), `${nome}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    else baixar(tabelaPdf('Itens atrasados', `Emitido em ${fmtData(Date.now())} · ${itens.length} item(ns) · atraso contado pelo prazo combinado com a empresa`,
-      [{ nome: 'Lacre', largura: 60 }, { nome: 'Item', largura: 200 }, { nome: 'Serviço', largura: 160 }, { nome: 'Empresa', largura: 160 }, { nome: 'Enviado em', largura: 80 }, { nome: 'Dias de atraso', largura: 102 }],
-      linhas()), `${nome}.pdf`, 'application/pdf');
-    toast(tipo === 'xlsx' ? 'Planilha exportada' : 'PDF exportado');
+    const sub = `${itens.length} item(ns)  ·  atraso contado pelo prazo combinado com a empresa`;
+    if (tipo === 'csv') baixar(csv([colunas, ...linhas()]), `${nome}.csv`, 'text/csv;charset=utf-8');
+    else if (tipo === 'xlsx') baixar(planilhaXlsx([colunas, ...linhas()], { aba: 'Atrasados', titulo: 'Itens atrasados · Casa Trama', subtitulo: `${sub}  ·  emitido em ${fmtData(Date.now())}`, larguras: [10, 30, 28, 26, 14, 16] }), `${nome}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    else {
+      const empresas = new Set(itens.map(x => x.item.prestador).filter(Boolean)).size;
+      const maior = Math.max(0, ...itens.map(x => x.info.diasAtraso));
+      baixar(relatorioPdf({
+        titulo: 'Itens atrasados', subtitulo: sub,
+        resumo: [{ rotulo: 'Itens atrasados', valor: itens.length, destaque: true }, { rotulo: 'Empresas envolvidas', valor: empresas }, { rotulo: 'Maior atraso (dias)', valor: maior }],
+        colunas: [{ nome: 'Lacre', largura: 60 }, { nome: 'Item', largura: 200 }, { nome: 'Serviço', largura: 160 }, { nome: 'Empresa', largura: 160 }, { nome: 'Enviado em', largura: 80 }, { nome: 'Dias de atraso', largura: 102, alinhar: 'direita' }],
+        linhas: linhas(),
+      }), `${nome}.pdf`, 'application/pdf');
+    }
+    toast(tipo === 'xlsx' ? 'Planilha exportada' : tipo === 'csv' ? 'CSV exportado' : 'PDF exportado');
   };
   return (
     <div className="cartao destaque">
@@ -140,6 +149,7 @@ export function BotoesExportar({ itens, rotulo }: { itens: ItemCompleto[]; rotul
       <div className="linha">
         <button className="btn btn-secundario" onClick={() => exportar('xlsx')}><Icone nome="baixar" tam={16} />Excel (.xlsx)</button>
         <button className="btn btn-primario" onClick={() => exportar('pdf')}><Icone nome="baixar" tam={16} />PDF</button>
+        <button className="btn btn-secundario" onClick={() => exportar('csv')}><Icone nome="baixar" tam={16} />CSV</button>
       </div>
     </div>
   );

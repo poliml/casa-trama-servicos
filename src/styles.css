@@ -142,6 +142,7 @@ button.stat.ativo { box-shadow: inset 0 0 0 3px var(--cor-stat), 0 2px 8px rgba(
 textarea.entrada { min-height: 84px; resize: vertical; }
 .entrada:focus { outline: none; border-color: var(--accent); }
 .lacre-entrada { width: 180px; font-family: var(--font-title); font-size: 32px; letter-spacing: .15em; }
+.ref-entrada { width: 100%; max-width: 320px; font-size: 22px; letter-spacing: .04em; }
 .ajuda { font-size: 12px; color: var(--muted); }
 .formulario { display: flex; flex-direction: column; gap: 18px; }
 .duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }

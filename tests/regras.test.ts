@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { avisosPara, naoLidos } from '../src/domain/avisos';
-import { planilhaXlsx, tabelaPdf } from '../src/domain/exportar';
+import { csv, planilhaXlsx, relatorioPdf, tabelaPdf } from '../src/domain/exportar';
 import { indicadores } from '../src/domain/indicadores';
 import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, somaPrazo } from '../src/domain/regras';
 import { aplicar } from '../src/data/ops';
@@ -98,5 +98,26 @@ describe('exportação', () => {
     const p = new TextDecoder('latin1').decode(tabelaPdf('Itens atrasados', 'teste', [{ nome: 'Lacre', largura: 100 }], [['0427']]));
     expect(p.startsWith('%PDF-1.4')).toBe(true);
     expect(p.trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+});
+
+describe('exportação com filtros', () => {
+  it('CSV usa ";" e BOM, e escapa aspas', () => {
+    const t = new TextDecoder('utf-8', { ignoreBOM: true }).decode(csv([['Cliente', 'Obs'], ['Ana; Maria', 'disse "oi"']]));
+    expect(t.charCodeAt(0)).toBe(0xfeff);
+    expect(t.slice(1)).toBe('Cliente;Obs\r\n"Ana; Maria";"disse ""oi"""\r\n');
+  });
+  it('planilha com título congela o cabeçalho e liga o filtro', () => {
+    const x = new TextDecoder('latin1').decode(planilhaXlsx([['A', 'B'], ['x', 1]], { aba: 'Pedidos', titulo: 'Relatório', subtitulo: 'teste' }));
+    expect(x).toContain('state="frozen"');
+    expect(x).toContain('<autoFilter ref="A4:B5"/>');
+  });
+  it('PDF com muitas linhas quebra em páginas e numera', () => {
+    const linhas = Array.from({ length: 80 }, (_, i) => [`${i}`, 'Tapete — sala']);
+    const p = new TextDecoder('latin1').decode(relatorioPdf({ titulo: 'Relatório de pedidos', resumo: [{ rotulo: 'Itens', valor: 80 }], colunas: [{ nome: 'Nº', largura: 60 }, { nome: 'Item', largura: 200 }], linhas }));
+    const total = Number(/\/Count (\d+)/.exec(p)![1]);
+    expect(total).toBeGreaterThan(1);
+    expect(p).toContain(`P\xe1gina ${total} de ${total}`);
+    expect(p).toContain('Tapete — sala'); // 0x97 do WinAnsi
   });
 });

@@ -79,6 +79,13 @@ button.cartao:hover { background: var(--surface-2); }
 .stat { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius); }
 .stat .bola { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-family: var(--font-title); font-size: 21px; }
 .stat span:last-child { font-size: 13px; font-weight: 600; line-height: 1.2; }
+button.stat { width: 100%; border: 0; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 2px transparent; transition: box-shadow .15s, opacity .15s; }
+button.stat:hover { box-shadow: inset 0 0 0 2px var(--cor-stat); }
+button.stat.ativo { box-shadow: inset 0 0 0 3px var(--cor-stat), 0 2px 8px rgba(0,0,0,.12); }
+.filtrando button.stat:not(.ativo) { opacity: .45; }
+.filtrando button.stat:not(.ativo):hover { opacity: 1; }
+.aviso-filtro { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.aviso-filtro button { border: 0; background: none; padding: 4px 0; color: var(--accent-700); font-weight: 600; cursor: pointer; text-decoration: underline; }
 .barra { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .barra > div { height: 100%; border-radius: 99px; background: var(--ok); }
 .barra > div.alerta { background: var(--accent); }

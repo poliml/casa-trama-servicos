@@ -76,9 +76,15 @@ export function Janela({ titulo, aoFechar, children }: { titulo: string; aoFecha
   );
 }
 
-export const Stat = ({ n, rotulo, tipo }: { n: number | string; rotulo: string; tipo: 'laranja' | 'verde' | 'neutro' | 'alerta' }) => {
+export const Stat = ({ n, rotulo, tipo, ativo, aoClicar }: { n: number | string; rotulo: string; tipo: 'laranja' | 'verde' | 'neutro' | 'alerta'; ativo?: boolean; aoClicar?: () => void }) => {
   const cor = { laranja: ['var(--accent-100)', 'var(--accent)'], verde: ['var(--ok-100)', 'var(--ok)'], neutro: ['var(--neutral-100)', '#8a7f73'], alerta: ['var(--accent-100)', 'var(--accent-700)'] }[tipo];
-  return <div className="stat" style={{ background: cor[0] }}><span className="bola" style={{ background: cor[1] }}>{n}</span><span>{rotulo}</span></div>;
+  const miolo = <><span className="bola" style={{ background: cor[1] }}>{n}</span><span>{rotulo}</span></>;
+  if (!aoClicar) return <div className="stat" style={{ background: cor[0] }}>{miolo}</div>;
+  return (
+    <button type="button" className={`stat${ativo ? ' ativo' : ''}`} style={{ background: cor[0], ['--cor-stat' as string]: cor[1] }} aria-pressed={!!ativo} title={ativo ? 'Mostrar tudo' : `Mostrar só: ${rotulo}`} onClick={aoClicar}>
+      {miolo}
+    </button>
+  );
 };
 
 // ---------- fotos ----------

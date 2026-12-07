@@ -29,6 +29,9 @@ function Casca({ eu }: { eu: TPerfil }) {
   const ir = useCallback((n: Partial<Nav>) => { setNav(atual => ({ ...atual, ...n, loja: n.loja })); window.scrollTo(0, 0); }, []);
   const abas = abasDo(eu);
   const pendentes = naoLidos(avisosPara(dados, eu), dados.lidos);
+  // Menu lateral (computador) pode ficar recolhido, só com os ícones; a escolha fica salva neste aparelho.
+  const [recolhido, setRecolhido] = useState(() => localStorage.getItem('menu-recolhido') === '1');
+  const alternarMenu = () => setRecolhido(r => { localStorage.setItem('menu-recolhido', r ? '0' : '1'); return !r; });
 
   // Botão voltar do celular fecha o pedido aberto em vez de sair do app
   useEffect(() => {
@@ -51,16 +54,24 @@ function Casca({ eu }: { eu: TPerfil }) {
 
   const botao = (a: (typeof abas)[number], lateral: boolean) => (
     <button key={a.aba} className={`aba${nav.aba === a.aba && nav.tela === 'principal' ? ' ativa' : ''}`} aria-current={nav.aba === a.aba ? 'page' : undefined}
+      title={lateral && recolhido ? a.rotulo : undefined} aria-label={lateral && recolhido ? a.rotulo : undefined}
       onClick={() => ir({ aba: a.aba, tela: 'principal' })}>
-      <Icone nome={a.aba} tam={22} />{lateral ? a.rotulo : a.curto}
+      <Icone nome={a.aba} tam={22} /><span className="aba-rotulo">{lateral ? a.rotulo : a.curto}</span>
       {a.aba === 'avisos' && pendentes > 0 && <span className="selo" aria-label={`${pendentes} não lidos`}>{pendentes}</span>}
     </button>
   );
 
   return (
     <NavCtx.Provider value={{ nav, ir }}>
-      <div className="app">
-        <nav className="lateral" aria-label="Menu"><Marca />{abas.map(a => botao(a, true))}</nav>
+      <div className={`app${recolhido ? ' menu-recolhido' : ''}`}>
+        <nav className="lateral" aria-label="Menu">
+          <Marca />
+          {abas.map(a => botao(a, true))}
+          <button type="button" className="aba recolher" onClick={alternarMenu} aria-expanded={!recolhido}
+            title={recolhido ? 'Expandir menu' : 'Recolher menu'} aria-label={recolhido ? 'Expandir menu' : 'Recolher menu'}>
+            <Icone nome={recolhido ? 'expandir' : 'recolher'} tam={22} /><span className="aba-rotulo">Recolher menu</span>
+          </button>
+        </nav>
         <main className="conteudo">{tela}</main>
         <nav className="abas" aria-label="Menu">{abas.map(a => botao(a, false))}</nav>
       </div>

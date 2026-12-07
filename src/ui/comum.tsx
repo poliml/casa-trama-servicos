@@ -31,6 +31,8 @@ const caminhos: Record<string, ReactNode> = {
   telefone: <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" />,
   camera: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx="12" cy="13" r="3" /></>,
   baixar: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5M12 15V3" /></>,
+  recolher: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></>,
+  expandir: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></>,
   busca: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
 };
 export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string; tam?: number }) => (
@@ -38,7 +40,7 @@ export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string
 );
 
 export const Marca = () => (
-  <div className="marca"><img className="marca-icone" src="/icon.svg" alt="" />Casa Trama</div>
+  <div className="marca"><img className="marca-icone" src="/icon.svg" alt="" /><span className="marca-nome">Casa Trama</span></div>
 );
 
 // ---------- peças de formulário ----------

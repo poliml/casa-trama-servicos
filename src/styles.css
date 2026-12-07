@@ -46,6 +46,16 @@ img { max-width: 100%; }
   .lateral .marca { margin: 0 8px 22px; }
   .lateral .aba { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 46px; padding: 0 14px; font-size: 15px; font-weight: 600; }
   .lateral .selo { position: static; margin-left: auto; }
+  .app { transition: grid-template-columns .2s ease; }
+  .lateral { overflow: hidden; }
+  .lateral .recolher { margin-top: auto; }
+  .lateral .aba-rotulo, .lateral .marca-nome { white-space: nowrap; }
+  .menu-recolhido { grid-template-columns: 78px minmax(0, 1fr); }
+  .menu-recolhido .lateral { padding: 28px 12px; }
+  .menu-recolhido .lateral .marca { margin: 0 0 22px; justify-content: center; }
+  .menu-recolhido .lateral .aba { justify-content: center; padding: 0; }
+  .menu-recolhido .lateral .aba-rotulo, .menu-recolhido .lateral .marca-nome { display: none; }
+  .menu-recolhido .lateral .selo { position: absolute; top: 3px; right: 6px; margin: 0; }
   .abas { display: none; }
   .conteudo { padding: 36px 44px 80px; width: 100%; }
 }

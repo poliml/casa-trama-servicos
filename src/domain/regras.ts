@@ -164,3 +164,7 @@ export function proximoNumeroInterno(cliente: string, numerosDaLoja: string[]): 
   const max = Math.max(0, ...numerosDaLoja.map(n => re.exec(n)?.[1]).filter(Boolean).map(Number));
   return `${nome}-${String(max + 1).padStart(5, '0')}`;
 }
+
+/** Mínimo de fotos de cada item no cadastro do pedido (o "antes" da lavagem): visão geral + detalhe. */
+export const FOTOS_MINIMAS = 2;
+export const faltamFotos = (qtd: number) => Math.max(0, FOTOS_MINIMAS - qtd);

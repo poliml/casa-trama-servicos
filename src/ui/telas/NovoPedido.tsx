@@ -1,17 +1,18 @@
 import { useRef, useState } from 'react';
 import { app, uid, useApp } from '../../data/sincronizacao';
-import { etapasDoItem, ofertasPara, prazoTexto, proximoNumeroInterno } from '../../domain/regras';
+import { etapasDoItem, faltamFotos, FOTOS_MINIMAS, ofertasPara, prazoTexto, proximoNumeroInterno } from '../../domain/regras';
 import { TIPOS_TAPETE, type Evento, type Item, type Logistica, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, Icone, Janela, reduzirFoto, useNav, useToast } from '../comum';
 
 interface Rascunho { item: Item; fotos: Blob[] }
 
-function JanelaItem({ lojaId, motorista, ocupados, aoSalvar, aoFechar }: {
-  lojaId: string; motorista: boolean; ocupados: string[]; aoSalvar: (r: Rascunho) => void; aoFechar: () => void;
+function JanelaItem({ lojaId, ocupados, aoSalvar, aoFechar }: {
+  lojaId: string; ocupados: string[]; aoSalvar: (r: Rascunho) => void; aoFechar: () => void;
 }) {
   const { dados } = useApp();
   const toast = useToast();
-  const arquivo = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const galeria = useRef<HTMLInputElement>(null);
   const [f, setF] = useState({ servico: '', tipo: 'Sintético', lacre: '', descricao: '', empresa: '', outroNome: '', outroDias: '' });
   const [fotos, setFotos] = useState<Blob[]>([]);
   const [previas, setPrevias] = useState<string[]>([]);
@@ -26,6 +27,14 @@ function JanelaItem({ lojaId, motorista, ocupados, aoSalvar, aoFechar }: {
     return n;
   });
 
+  const adicionar = async (entrada: HTMLInputElement) => {
+    const arquivos = [...(entrada.files ?? [])]; entrada.value = '';
+    for (const a of arquivos) {
+      try { const b = await reduzirFoto(a); setFotos(x => [...x, b]); setPrevias(x => [...x, URL.createObjectURL(b)]); setErros(x => ({ ...x, fotos: '' })); }
+      catch (x) { toast(String((x as Error).message)); }
+    }
+  };
+
   const salvar = () => {
     const er: Record<string, string> = {};
     if (!serv) er.servico = 'Escolha o serviço.';
@@ -34,7 +43,8 @@ function JanelaItem({ lojaId, motorista, ocupados, aoSalvar, aoFechar }: {
       else if (ocupados.includes(f.lacre)) er.lacre = 'Este lacre já está em uso nesta loja.';
     }
     if (f.descricao.trim().length < 5) er.descricao = 'Descreva o item e o serviço a fazer.';
-    if (!fotos.length && !motorista) er.fotos = 'Tire ou envie pelo menos uma foto.';
+    const faltam = faltamFotos(fotos.length);
+    if (faltam) er.fotos = `Falta${faltam === 1 ? '' : 'm'} ${faltam} foto${faltam === 1 ? '' : 's'} deste item.`;
     let prest: Pick<Item, 'empresa_id' | 'prestador' | 'interno' | 'prazo_dias' | 'prazo_uteis'> | null = null;
     if (escolhida) prest = { empresa_id: escolhida.empresa.id, prestador: escolhida.empresa.nome, interno: escolhida.empresa.interna, prazo_dias: escolhida.oferta.dias, prazo_uteis: escolhida.oferta.dias_uteis };
     else if (serv) {
@@ -42,7 +52,12 @@ function JanelaItem({ lojaId, motorista, ocupados, aoSalvar, aoFechar }: {
       if (!f.outroNome.trim() || !(d > 0)) er.prestador = 'Informe o prestador e o prazo em dias.';
       else prest = { empresa_id: null, prestador: f.outroNome.trim(), interno: false, prazo_dias: d, prazo_uteis: false };
     }
-    if (Object.keys(er).length || !prest || !serv) return setErros(er);
+    if (Object.keys(er).length || !prest || !serv) {
+      setErros(er);
+      // no celular o erro pode estar fora da tela: leva até o primeiro
+      requestAnimationFrame(() => document.querySelector('.janela .erro')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      return;
+    }
     const agora = new Date().toISOString();
     aoSalvar({ fotos, item: { id: uid(), pedido_id: '', servico_id: serv.id, tipo: tapete ? f.tipo : '', lacre: tapete ? f.lacre : '', descricao: f.descricao.trim(), ...prest, etapa: 'enviado', etapa_em: agora, criado_em: agora } });
   };
@@ -55,16 +70,18 @@ function JanelaItem({ lojaId, motorista, ocupados, aoSalvar, aoFechar }: {
         <Campo rotulo="Número do lacre" erro={erros.lacre}><input className="entrada lacre-entrada" inputMode="numeric" placeholder="0000" maxLength={4} value={f.lacre} onChange={e => muda('lacre', e.target.value.replace(/\D/g, '').slice(0, 4))} /></Campo>
       </>}
       <Campo rotulo="Descrição do item e do serviço" erro={erros.descricao}><textarea className="entrada" placeholder="Ex.: tapete sala 2,00 × 3,00 bege, mancha no canto" value={f.descricao} onChange={e => muda('descricao', e.target.value)} /></Campo>
-      <Campo rotulo="Fotos" erro={erros.fotos} ajuda={motorista ? 'Opcional agora: o motorista fotografa na retirada.' : 'Obrigatório. No celular abre a câmera; no computador, escolha um arquivo.'}>
-        <div className="linha">
-          {previas.map(u => <img key={u} className="foto" src={u} alt="Foto do item" />)}
-          <button type="button" className="foto" style={{ border: '2px dashed var(--line)', display: 'grid', placeItems: 'center', background: 'transparent', cursor: 'pointer' }} onClick={() => arquivo.current?.click()} aria-label="Adicionar foto"><Icone nome="camera" /></button>
-          <input ref={arquivo} type="file" accept="image/*" capture="environment" hidden onChange={async e => {
-            const a = e.target.files?.[0]; e.target.value = '';
-            if (!a) return;
-            try { const b = await reduzirFoto(a); setFotos(x => [...x, b]); setPrevias(x => [...x, URL.createObjectURL(b)]); setErros(x => ({ ...x, fotos: '' })); }
-            catch (x) { toast(String((x as Error).message)); }
-          }} />
+      <Campo rotulo={`Fotos (${Math.min(fotos.length, FOTOS_MINIMAS)} de ${FOTOS_MINIMAS}${fotos.length > FOTOS_MINIMAS ? ` + ${fotos.length - FOTOS_MINIMAS}` : ''})`} erro={erros.fotos} ajuda={`Obrigatório: ${FOTOS_MINIMAS} fotos, uma do item inteiro e uma de perto (mancha, etiqueta ou lacre). Vale câmera ou galeria, como a foto que o cliente mandou no WhatsApp.`}>
+        <div className="linha fotos-item">
+          {previas.map((u, k) => (
+            <div key={u} className="foto-previa">
+              <img className="foto" src={u} alt={`Foto ${k + 1} do item`} />
+              <button type="button" className="foto-tirar" aria-label={`Remover foto ${k + 1}`} onClick={() => { setFotos(x => x.filter((_, i) => i !== k)); setPrevias(x => x.filter((_, i) => i !== k)); URL.revokeObjectURL(u); }}><Icone nome="fechar" tam={14} /></button>
+            </div>
+          ))}
+          <button type="button" className={`foto foto-botao${erros.fotos ? ' com-erro' : ''}`} onClick={() => camera.current?.click()} aria-label="Tirar foto com a câmera"><Icone nome="camera" /><span>Câmera</span></button>
+          <button type="button" className={`foto foto-botao${erros.fotos ? ' com-erro' : ''}`} onClick={() => galeria.current?.click()} aria-label="Escolher foto da galeria"><Icone nome="galeria" /><span>Galeria</span></button>
+          <input ref={camera} data-foto="camera" type="file" accept="image/*" capture="environment" hidden onChange={e => void adicionar(e.target)} />
+          <input ref={galeria} data-foto="galeria" type="file" accept="image/*" multiple hidden onChange={e => void adicionar(e.target)} />
         </div>
       </Campo>
       {serv && (
@@ -107,6 +124,7 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
     if (f.tel.replace(/\D/g, '').length < 10) er.tel = 'Telefone com DDD.';
     if (f.logistica === 'motorista' && !f.end.trim()) er.end = 'O motorista precisa do endereço.';
     if (!itens.length) er.itens = 'Adicione pelo menos um item.';
+    else if (itens.some(r => faltamFotos(r.fotos.length))) er.itens = `Todo item precisa de ${FOTOS_MINIMAS} fotos.`;
     if (Object.keys(er).length) return setErros(er);
     const agora = new Date().toISOString(), id = uid();
     // Sem referência (ex.: coleta pedida pelo WhatsApp), o app cria um: primeiro nome do cliente + sequência (ana-00001).
@@ -119,7 +137,7 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
       for (const b of r.fotos) {
         const fid = uid();
         await app.guardarFoto(fid, b);
-        await app.executar({ tipo: 'foto', foto: { id: fid, item_id: its[k].id, caminho: `${its[k].id}/${fid}.jpg`, criado_em: agora } });
+        await app.executar({ tipo: 'foto', foto: { id: fid, item_id: its[k].id, caminho: `${its[k].id}/${fid}.jpg`, criado_em: agora, momento: 'antes' } });
       }
     }
     toast(`Pedido ${pedido.numero} salvo`);
@@ -155,7 +173,7 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
         </Campo>
         <button className="btn btn-primario btn-bloco" onClick={() => void salvar()}>Salvar pedido</button>
       </div>
-      {abrirItem && <JanelaItem lojaId={f.loja} motorista={f.logistica === 'motorista'} ocupados={ocupados} aoFechar={() => setAbrirItem(false)} aoSalvar={r => { setItens(x => [...x, r]); setAbrirItem(false); setErros(e => ({ ...e, itens: '' })); }} />}
+      {abrirItem && <JanelaItem lojaId={f.loja} ocupados={ocupados} aoFechar={() => setAbrirItem(false)} aoSalvar={r => { setItens(x => [...x, r]); setAbrirItem(false); setErros(e => ({ ...e, itens: '' })); }} />}
     </>
   );
 }

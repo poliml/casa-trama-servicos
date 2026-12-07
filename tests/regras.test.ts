@@ -130,3 +130,11 @@ describe('nº de referência opcional', () => {
     expect(proximoNumeroInterno('', [])).toBe('pedido-00001');
   });
 });
+
+import { faltamFotos, FOTOS_MINIMAS } from '../src/domain/regras';
+describe('fotos obrigatórias no cadastro', () => {
+  it('pede duas fotos por item', () => {
+    expect(FOTOS_MINIMAS).toBe(2);
+    expect([0, 1, 2, 3].map(faltamFotos)).toEqual([2, 1, 0, 0]);
+  });
+});

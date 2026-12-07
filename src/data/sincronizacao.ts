@@ -26,7 +26,14 @@ export interface Estado {
   sincronizando: boolean;
   ultimaSinc: number | null;
   erroSinc: string | null;
+  recuperacao: Recuperacao;
 }
+
+/** Recuperação de senha: 'nova-senha' mostra a tela de criar senha; 'link-invalido' avisa no login. */
+export type Recuperacao = null | 'nova-senha' | 'link-invalido';
+
+// Lido antes do Supabase limpar o endereço depois de abrir o link do e-mail.
+const urlInicial = typeof location === 'undefined' ? null : { caminho: location.pathname, hash: location.hash, busca: location.search };
 
 export const uid = () => crypto.randomUUID();
 
@@ -38,7 +45,7 @@ class Sincronizador {
   private agendado: ReturnType<typeof setTimeout> | null = null;
   estado: Estado = {
     carregado: false, sessao: null, perfil: null, dados: dadosVazios(), fila: [], falhas: [],
-    online: typeof navigator === 'undefined' ? true : navigator.onLine, sincronizando: false, ultimaSinc: null, erroSinc: null,
+    online: typeof navigator === 'undefined' ? true : navigator.onLine, sincronizando: false, ultimaSinc: null, erroSinc: null, recuperacao: null,
   };
 
   assinar = (cb: () => void) => { this.ouvintes.add(cb); return () => { this.ouvintes.delete(cb); }; };
@@ -49,10 +56,26 @@ class Sincronizador {
     window.addEventListener('online', () => { this.mudar({ online: true }); void this.sincronizar(); });
     window.addEventListener('offline', () => this.mudar({ online: false }));
     setInterval(() => { if (navigator.onLine && this.estado.sessao) void this.sincronizar(); }, 60_000);
+    const veioDoLink = urlInicial?.caminho === '/nova-senha' || /type=recovery/.test(urlInicial?.hash ?? '');
+    const linkComErro = /error_code=|error=/.test((urlInicial?.hash ?? '') + (urlInicial?.busca ?? ''));
+    this.backend.aoRecuperarSenha(() => this.mudar({ recuperacao: 'nova-senha' }));
     this.backend.aoMudarSessao(s => {
       if (s?.userId !== this.estado.sessao?.userId) void this.trocarSessao(s);
     });
-    await this.trocarSessao(await this.backend.sessao());
+    const sessao = await this.backend.sessao();
+    if (veioDoLink) this.mudar({ recuperacao: linkComErro || !sessao ? 'link-invalido' : 'nova-senha' });
+    await this.trocarSessao(sessao);
+  }
+
+  /** Grava a senha nova e segue direto para o app. */
+  async definirNovaSenha(senha: string) {
+    await this.backend.definirNovaSenha(senha);
+    this.encerrarRecuperacao();
+  }
+
+  encerrarRecuperacao() {
+    if (location.pathname === '/nova-senha' || location.hash) history.replaceState(null, '', '/');
+    this.mudar({ recuperacao: null });
   }
 
   private chaves(userId: string) { return { snap: `snap:${userId}`, fila: `fila:${userId}`, falhas: `falhas:${userId}` }; }

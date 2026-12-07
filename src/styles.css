@@ -106,6 +106,7 @@ button.cartao:hover { background: var(--surface-2); }
 .btn-verde { background: var(--ok); color: #fff; }
 .btn-fantasma { background: transparent; color: var(--accent-700); padding: 0 8px; }
 .btn-bloco { width: 100%; min-height: 52px; }
+.link-esqueci { align-self: flex-end; margin-top: -6px; background: none; border: 0; padding: 4px 0; color: var(--accent-700); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1.5px solid var(--line); background: transparent; font-size: 14px; font-weight: 600; cursor: pointer; }
 .chip.ativo { background: var(--accent); border-color: var(--accent); color: #fff; }

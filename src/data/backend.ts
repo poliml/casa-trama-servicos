@@ -18,6 +18,12 @@ export interface Backend {
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(email: string, senha: string, dados: { nome: string; papel: Papel; loja_id: string }): Promise<void>;
   sair(): Promise<void>;
+  /** Envia o e-mail com o link para criar uma nova senha. */
+  pedirNovaSenha(email: string): Promise<void>;
+  /** Grava a nova senha da sessão aberta pelo link do e-mail. */
+  definirNovaSenha(senha: string): Promise<void>;
+  /** Avisa quando a pessoa abriu o app pelo link de recuperação. */
+  aoRecuperarSenha(cb: () => void): () => void;
   lojasPublicas(): Promise<Loja[]>;
   meuPerfil(userId: string): Promise<Perfil | null>;
   baixarTudo(userId: string): Promise<Dados>;
@@ -38,6 +44,16 @@ function checa(r: { error: { message: string; code?: string } | null }) {
   if (!r.error) return;
   if (ehRede(r.error)) throw new ErroEnvio('rede', r.error.message);
   throw new ErroEnvio('recusado', r.error.message);
+}
+
+function traduzErroSenha(m: string) {
+  if (/sending .*email|smtp/i.test(m)) return 'Não conseguimos enviar o e-mail agora. Tente de novo mais tarde ou fale com o administrador.';
+  if (/rate limit|security purposes|too many/i.test(m)) return 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.';
+  if (/different from the old/i.test(m)) return 'A nova senha precisa ser diferente da atual.';
+  if (/session|jwt|expired|missing/i.test(m)) return 'O link expirou. Peça um novo e-mail de recuperação.';
+  if (/password/i.test(m) && /least|weak|short/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres.';
+  if (ehRede(m)) return 'Sem internet. Tente de novo quando a conexão voltar.';
+  return m;
 }
 
 function criarSupabase(sb: SupabaseClient): Backend {
@@ -70,6 +86,18 @@ function criarSupabase(sb: SupabaseClient): Backend {
       if (error) throw new Error(/registered|exists/i.test(error.message) ? 'Já existe um cadastro com este e-mail.' : error.message);
     },
     async sair() { await sb.auth.signOut(); },
+    async pedirNovaSenha(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/nova-senha` });
+      if (error) throw new Error(traduzErroSenha(error.message));
+    },
+    async definirNovaSenha(senha) {
+      const { error } = await sb.auth.updateUser({ password: senha });
+      if (error) throw new Error(traduzErroSenha(error.message));
+    },
+    aoRecuperarSenha(cb) {
+      const { data } = sb.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') cb(); });
+      return () => data.subscription.unsubscribe();
+    },
     async lojasPublicas() {
       const r = await sb.from('lojas').select('*').order('curto');
       if (r.error) throw new Error(r.error.message);
@@ -143,6 +171,7 @@ function criarSupabase(sb: SupabaseClient): Backend {
 const naoConfigurado: Backend = {
   configurado: false,
   sessao: async () => null, aoMudarSessao: () => () => {}, entrar: async () => {}, cadastrar: async () => {}, sair: async () => {},
+  pedirNovaSenha: async () => {}, definirNovaSenha: async () => {}, aoRecuperarSenha: () => () => {},
   lojasPublicas: async () => [], meuPerfil: async () => null,
   baixarTudo: async () => { throw new Error('Supabase não configurado'); },
   enviar: async () => { throw new ErroEnvio('rede', 'Supabase não configurado'); },

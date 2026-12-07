@@ -3,7 +3,7 @@ import { app, useApp } from '../data/sincronizacao';
 import { avisosPara, naoLidos } from '../domain/avisos';
 import type { Perfil as TPerfil } from '../domain/tipos';
 import { Icone, Marca, NavCtx, ToastProvider, type Aba, type Nav } from './comum';
-import { AguardandoAprovacao, Login, NaoConfigurado } from './Entrada';
+import { AguardandoAprovacao, Login, NaoConfigurado, NovaSenha } from './Entrada';
 import { Avisos } from './telas/Avisos';
 import { Empresas } from './telas/Empresas';
 import { Inicio } from './telas/Inicio';
@@ -73,7 +73,8 @@ export default function App() {
   let conteudo;
   if (!app.backend.configurado) conteudo = <NaoConfigurado />;
   else if (!s.carregado) conteudo = <div className="entrada-tela"><Marca /></div>;
-  else if (!s.sessao) conteudo = <Login />;
+  else if (s.recuperacao === 'nova-senha' && s.sessao) conteudo = <NovaSenha />;
+  else if (!s.sessao) conteudo = <Login key={s.recuperacao ?? 'login'} linkInvalido={s.recuperacao === 'link-invalido'} />;
   else if (!s.perfil) conteudo = s.sincronizando || s.online ? <div className="entrada-tela"><div className="entrada-caixa"><Marca /><p>Carregando seu cadastro…</p></div></div> : <AguardandoAprovacao perfil={null} />;
   else if (s.perfil.status !== 'ativo') conteudo = <AguardandoAprovacao perfil={s.perfil} />;
   else conteudo = <Casca eu={s.perfil} />;

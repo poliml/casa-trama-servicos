@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { app, uid, useApp } from '../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../domain/exportar';
 import { fmtData, fmtDia, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
-import { ETAPAS, type Dados, type Etapa, type Item, type Pedido, type Perfil } from '../domain/tipos';
+import { ETAPAS, type Dados, type Etapa, type Item, type Momento, type Pedido, type Perfil } from '../domain/tipos';
 import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
+import { JanelaRecebido } from './retorno';
 
 export interface ItemCompleto { item: Item; pedido: Pedido; info: InfoItem }
 
@@ -18,11 +19,12 @@ export function completar(dados: Dados, pedidos: Pedido[], eu: Perfil | null, ag
 
 export const classeEtapa = (e: Etapa) => (['pronto', 'recebido'].includes(e) ? 'tag verde' : ['enviado', 'servico'].includes(e) ? 'tag laranja' : e === 'cancelado' ? 'tag contorno' : 'tag');
 
-/** Registra a próxima etapa (ou abre a confirmação de retirada com fotos). */
+/** Registra a próxima etapa (ou abre a confirmação de retirada ou de volta da lavagem, com fotos). */
 export function useAcoes() {
   const { perfil, dados } = useApp();
   const toast = useToast();
   const [retirada, setRetirada] = useState<ItemCompleto | null>(null);
+  const [volta, setVolta] = useState<ItemCompleto | null>(null);
   function registrar(x: ItemCompleto, etapa: Etapa) {
     if (!perfil) return;
     void app.executar({ tipo: 'evento', evento: { id: uid(), item_id: x.item.id, etapa, em: new Date().toISOString(), por_nome: perfil.nome, por_id: perfil.id } });
@@ -31,9 +33,11 @@ export function useAcoes() {
   }
   const avancar = (x: ItemCompleto) => {
     if (x.item.etapa === 'retirada') setRetirada(x);
+    else if (x.info.proxima === 'recebido') setVolta(x);
     else if (x.info.proxima) registrar(x, x.info.proxima);
   };
-  const janela = retirada && <JanelaRetirada x={retirada} aoFechar={() => setRetirada(null)} aoConfirmar={() => { registrar(retirada, retirada.info.proxima!); setRetirada(null); }} />;
+  const janela = (retirada && <JanelaRetirada x={retirada} aoFechar={() => setRetirada(null)} aoConfirmar={() => { registrar(retirada, retirada.info.proxima!); setRetirada(null); }} />)
+    || (volta && <JanelaRecebido x={volta} aoFechar={() => setVolta(null)} aoConfirmar={() => { registrar(volta, 'recebido'); setVolta(null); }} />);
   return { avancar, registrar, janela };
 }
 
@@ -56,7 +60,7 @@ function JanelaRetirada({ x, aoFechar, aoConfirmar }: { x: ItemCompleto; aoFecha
 }
 
 /** Botão que abre a câmera (no celular) e guarda a foto no aparelho até subir. */
-export function BotaoFoto({ item, aoAdicionar }: { item: Item; aoAdicionar?: () => void }) {
+export function BotaoFoto({ item, momento = 'antes', aoAdicionar }: { item: Item; momento?: Momento; aoAdicionar?: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
   return (
@@ -70,7 +74,7 @@ export function BotaoFoto({ item, aoAdicionar }: { item: Item; aoAdicionar?: () 
         try {
           const blob = await reduzirFoto(f), id = uid();
           await app.guardarFoto(id, blob);
-          await app.executar({ tipo: 'foto', foto: { id, item_id: item.id, caminho: `${item.id}/${id}.jpg`, criado_em: new Date().toISOString() } });
+          await app.executar({ tipo: 'foto', foto: { id, item_id: item.id, caminho: `${item.id}/${id}.jpg`, criado_em: new Date().toISOString(), momento } });
           aoAdicionar?.();
         } catch (x) { toast(String((x as Error).message)); }
       }} />

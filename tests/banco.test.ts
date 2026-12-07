@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const db = new PGlite();
-const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
+const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 const U = {
   admin: '00000000-0000-0000-0000-000000000001',
@@ -134,6 +134,29 @@ describe('etapas e follow-up', () => {
   it('só o administrador mexe em empresas', async () => {
     await falha(como(U.respCentro, () => db.query(`insert into empresas (nome) values ('X')`)));
     await como(U.admin, () => db.query(`insert into empresas (nome) values ('Oficina Nova')`));
+  });
+});
+
+describe('fotos antes e depois e ocorrências', () => {
+  it('foto nova é "antes" por padrão e só aceita antes ou depois', async () => {
+    const id = uuid();
+    await como(U.func, () => db.query(`insert into item_fotos (id, item_id, caminho) values ($1,$2,'x.jpg')`, [id, ITEM_ANA]));
+    const r = await db.query<{ momento: string }>(`select momento from item_fotos where id = $1`, [id]);
+    expect(r.rows[0].momento).toBe('antes');
+    await como(U.func, () => db.query(`insert into item_fotos (id, item_id, caminho, momento) values ($1,$2,'y.jpg','depois')`, [uuid(), ITEM_ANA]));
+    await falha(como(U.func, () => db.query(`insert into item_fotos (id, item_id, caminho, momento) values ($1,$2,'z.jpg','durante')`, [uuid(), ITEM_ANA])));
+  });
+  it('funcionário da loja registra problema; motorista, outra loja e problema vazio não', async () => {
+    const ins = (u: string, probs: string) => como(u, () => db.query(`insert into ocorrencias (id, item_id, problemas, obs, por_nome, por_id) values ($1,$2,$3,'Mancha na borda','X',$4)`, [uuid(), ITEM_MOT, probs, u]));
+    await ins(U.func, '{Mancha}');
+    await falha(ins(U.mot, '{Mancha}'));
+    await falha(ins(U.respJardins, '{Mancha}'));
+    await falha(ins(U.func, '{}'));
+    await falha(como(U.func, () => db.query(`insert into ocorrencias (id, item_id, problemas, por_nome, por_id) values ($1,$2,'{Rasgo}','X',$3)`, [uuid(), ITEM_MOT, U.respCentro])));
+    const lidas = await como(U.mot, () => db.query(`select id from ocorrencias where item_id = $1`, [ITEM_MOT]));
+    expect(lidas.rows.length).toBe(1);
+    const outra = await como(U.respJardins, () => db.query(`select id from ocorrencias`));
+    expect(outra.rows.length).toBe(0);
   });
 });
 

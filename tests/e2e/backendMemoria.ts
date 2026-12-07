@@ -85,7 +85,7 @@ export function criarBackend(): Backend {
       return {
         ...servidor, pedidos: peds, itens,
         perfis: servidor.perfis.filter(p => p.id === eu.id || p.status === 'ativo' || eu.papel === 'admin' || (eu.papel === 'resp' && p.loja_id === eu.loja_id)),
-        eventos: servidor.eventos.filter(e => its.has(e.item_id)), fotos: servidor.fotos.filter(f => its.has(f.item_id)), followups: servidor.followups.filter(f => its.has(f.item_id)),
+        eventos: servidor.eventos.filter(e => its.has(e.item_id)), fotos: servidor.fotos.filter(f => its.has(f.item_id)), followups: servidor.followups.filter(f => its.has(f.item_id)), ocorrencias: (servidor.ocorrencias ?? []).filter(o => its.has(o.item_id)),
         lidos: lidos[userId] ?? [],
       };
     },

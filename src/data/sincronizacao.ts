@@ -90,7 +90,8 @@ class Sincronizador {
     const snap = await armazem.ler<{ base: Dados; ultimaSinc: number }>(k.snap);
     const fila = (await armazem.ler<OpNaFila[]>(k.fila)) ?? [];
     const falhas = (await armazem.ler<Falha[]>(k.falhas)) ?? [];
-    this.base = snap?.base ?? dadosVazios();
+    // snapshot de versão anterior pode não ter listas novas (ex.: ocorrencias)
+    this.base = { ...dadosVazios(), ...snap?.base };
     this.mudar({
       carregado: true, sessao, fila, falhas, ultimaSinc: snap?.ultimaSinc ?? null,
       perfil: this.base.perfis.find(p => p.id === sessao.userId) ?? null,

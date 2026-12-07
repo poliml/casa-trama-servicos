@@ -109,13 +109,13 @@ function criarSupabase(sb: SupabaseClient): Backend {
       return r.data as Perfil | null;
     },
     async baixarTudo(userId) {
-      const [lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, lidos] = await Promise.all([
+      const [lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, ocorrencias, lidos] = await Promise.all([
         tudo<Dados['lojas'][number]>('lojas'), tudo<Dados['perfis'][number]>('profiles'), tudo<Dados['servicos'][number]>('servicos'),
         tudo<Dados['empresas'][number]>('empresas'), tudo<Dados['ofertas'][number]>('ofertas'), tudo<Dados['pedidos'][number]>('pedidos'),
         tudo<Dados['itens'][number]>('itens'), tudo<Dados['eventos'][number]>('item_eventos'), tudo<Dados['fotos'][number]>('item_fotos'),
-        tudo<Dados['followups'][number]>('followups'), tudo<{ user_id: string; chave: string }>('avisos_lidos'),
+        tudo<Dados['followups'][number]>('followups'), tudo<Dados['ocorrencias'][number]>('ocorrencias'), tudo<{ user_id: string; chave: string }>('avisos_lidos'),
       ]);
-      return { lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, lidos: lidos.filter(l => l.user_id === userId).map(l => l.chave) };
+      return { lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, ocorrencias, lidos: lidos.filter(l => l.user_id === userId).map(l => l.chave) };
     },
     async enviar(op, foto) {
       try {
@@ -135,6 +135,7 @@ function criarSupabase(sb: SupabaseClient): Backend {
             }
             return checa(await sb.from('item_fotos').upsert(op.foto, { onConflict: 'id', ignoreDuplicates: true }));
           }
+          case 'ocorrencia': return checa(await sb.from('ocorrencias').upsert(op.ocorrencia, { onConflict: 'id', ignoreDuplicates: true }));
           case 'followup': return checa(await sb.from('followups').upsert(op.followup, { onConflict: 'id', ignoreDuplicates: true }));
           case 'lido': return checa(await sb.from('avisos_lidos').upsert(op.chaves.map(chave => ({ chave })), { onConflict: 'user_id,chave', ignoreDuplicates: true }));
           case 'empresa': {
@@ -159,7 +160,7 @@ function criarSupabase(sb: SupabaseClient): Backend {
     },
     aoMudarDados(cb) {
       const canal = sb.channel('mudancas');
-      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'profiles', 'empresas', 'ofertas', 'servicos']) {
+      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'ocorrencias', 'profiles', 'empresas', 'ofertas', 'servicos']) {
         canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb());
       }
       canal.subscribe();

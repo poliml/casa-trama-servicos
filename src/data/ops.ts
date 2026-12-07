@@ -1,13 +1,14 @@
 // Operações de escrita. Cada uma é aplicada na hora no aparelho (para funcionar
 // offline) e guardada numa fila até ser enviada ao Supabase.
 import { etapaAtual } from '../domain/regras';
-import type { Dados, Empresa, Evento, Followup, Foto, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
+import type { Dados, Empresa, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
 
 export type Op =
   | { tipo: 'pedido'; pedido: Pedido; itens: Item[]; eventos: Evento[] }
   | { tipo: 'evento'; evento: Evento }
   | { tipo: 'foto'; foto: Foto }                 // a imagem fica guardada no aparelho até subir
   | { tipo: 'followup'; followup: Followup }
+  | { tipo: 'ocorrencia'; ocorrencia: Ocorrencia }
   | { tipo: 'lido'; chaves: string[] }
   | { tipo: 'empresa'; empresa: Empresa; ofertas: Oferta[] }
   | { tipo: 'empresa_excluir'; id: string }
@@ -21,6 +22,7 @@ export const descreverOp = (op: Op): string => {
     case 'pedido': return `Pedido ${op.pedido.numero}`;
     case 'evento': return `Mudança de etapa (${op.evento.etapa})`;
     case 'foto': return 'Foto de item';
+    case 'ocorrencia': return `Problema na volta (${op.ocorrencia.problemas.join(', ')})`;
     case 'followup': return `Follow-up (${op.followup.motivo})`;
     case 'lido': return 'Avisos lidos';
     case 'empresa': return `Empresa ${op.empresa.nome}`;
@@ -52,6 +54,7 @@ export function aplicar(d: Dados, op: Op): Dados {
     }
     case 'foto': return { ...d, fotos: semDuplicar(d.fotos, [op.foto]) };
     case 'followup': return { ...d, followups: semDuplicar(d.followups, [op.followup]) };
+    case 'ocorrencia': return { ...d, ocorrencias: semDuplicar(d.ocorrencias ?? [], [op.ocorrencia]) };
     case 'lido': return { ...d, lidos: [...new Set([...d.lidos, ...op.chaves])] };
     case 'empresa':
       return { ...d, empresas: semDuplicar(d.empresas, [op.empresa]), ofertas: [...d.ofertas.filter(o => o.empresa_id !== op.empresa.id), ...op.ofertas] };

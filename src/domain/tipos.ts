@@ -74,7 +74,20 @@ export interface Evento {
   por_id: string | null;
 }
 
-export interface Foto { id: string; item_id: string; caminho: string; criado_em: string }
+export type Momento = 'antes' | 'depois';
+/** momento: antes da lavagem (cadastro, retirada) ou depois (volta da empresa). Fotos antigas no aparelho podem vir sem ele. */
+export interface Foto { id: string; item_id: string; caminho: string; criado_em: string; momento?: Momento }
+
+/** Problema encontrado quando o item volta da empresa. */
+export interface Ocorrencia {
+  id: string;
+  item_id: string;
+  problemas: string[];
+  obs: string;
+  por_nome: string;
+  por_id: string | null;
+  criado_em: string;
+}
 
 export interface Followup {
   id: string;
@@ -100,11 +113,12 @@ export interface Dados {
   eventos: Evento[];
   fotos: Foto[];
   followups: Followup[];
+  ocorrencias: Ocorrencia[];
   lidos: string[];
 }
 
 export const dadosVazios = (): Dados => ({
-  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], lidos: [],
+  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [],
 });
 
 export const PAPEIS: Record<Papel, string> = {
@@ -120,4 +134,5 @@ export const ACOES: Partial<Record<Etapa, string>> = {
   enviado: 'Marcar como enviado', servico: 'Marcar em serviço', pronto: 'Marcar como pronto',
   recebido: 'Marcar recebido na loja', entregue: 'Marcar entregue ao cliente',
 };
+export const PROBLEMAS = ['Mancha', 'Rasgo ou furo', 'Desbotou', 'Franja danificada', 'Encolheu ou deformou', 'Sujeira não saiu', 'Cheiro', 'Outro'];
 export const MOTIVOS = ['Fila na empresa', 'Falta de insumo', 'Dano ou retrabalho', 'Transporte', 'Aguardando aprovação do cliente', 'Outro'];

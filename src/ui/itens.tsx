@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { app, uid, useApp } from '../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../domain/exportar';
-import { fmtData, fmtDia, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
+import { faltamFotos, fmtData, fmtDia, FOTOS_MINIMAS, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
 import { ETAPAS, type Dados, type Etapa, type Item, type Momento, type Pedido, type Perfil } from '../domain/tipos';
 import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
 import { JanelaRecebido } from './retorno';
@@ -19,7 +19,7 @@ export function completar(dados: Dados, pedidos: Pedido[], eu: Perfil | null, ag
 
 export const classeEtapa = (e: Etapa) => (['pronto', 'recebido'].includes(e) ? 'tag verde' : ['enviado', 'servico'].includes(e) ? 'tag laranja' : e === 'cancelado' ? 'tag contorno' : 'tag');
 
-/** Registra a próxima etapa (ou abre a confirmação de retirada ou de volta da lavagem, com fotos). */
+/** Registra a próxima etapa (ou abre a confirmação de coleta ou de volta da lavagem, com fotos). */
 export function useAcoes() {
   const { perfil, dados } = useApp();
   const toast = useToast();
@@ -41,43 +41,59 @@ export function useAcoes() {
   return { avancar, registrar, janela };
 }
 
+/** Conferência do item na coleta: o funcionário (ou o motorista, na casa do cliente) tira as fotos "antes" e confirma. */
 function JanelaRetirada({ x, aoFechar, aoConfirmar }: { x: ItemCompleto; aoFechar: () => void; aoConfirmar: () => void }) {
   const { dados } = useApp();
   const [erro, setErro] = useState('');
-  const fotos = dados.fotos.filter(f => f.item_id === x.item.id);
+  const fotos = dados.fotos.filter(f => f.item_id === x.item.id && (f.momento ?? 'antes') === 'antes');
+  const confirmar = () => {
+    const faltam = faltamFotos(fotos.length);
+    if (faltam) return setErro(`Falta${faltam === 1 ? '' : 'm'} ${faltam} foto${faltam === 1 ? '' : 's'}: uma do item inteiro e uma de perto (mancha, etiqueta ou lacre).`);
+    aoConfirmar();
+  };
   return (
-    <Janela titulo="Confirmar retirada" aoFechar={aoFechar}>
+    <Janela titulo="Confirmar coleta" aoFechar={aoFechar}>
       <div><strong>{tituloItem(dados, x.item)}</strong> · Pedido {x.pedido.numero}<div className="mudo">{x.item.descricao}</div></div>
-      <div className="rotulo">Fotos na retirada</div>
-      <div className="linha">{fotos.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} aoAdicionar={() => setErro('')} /></div>
+      <div className="rotulo">Fotos na coleta ({Math.min(fotos.length, FOTOS_MINIMAS)} de {FOTOS_MINIMAS})</div>
+      <div className="pequeno mudo">Obrigatório: {FOTOS_MINIMAS} fotos, uma do item inteiro e uma de perto. Vale câmera ou galeria.</div>
+      <div className="linha fotos-item">{fotos.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} galeria aoAdicionar={() => setErro('')} /></div>
       {erro && <div className="erro">{erro}</div>}
       <div className="linha">
         <button className="btn btn-secundario" onClick={aoFechar}>Cancelar</button>
-        <button className="btn btn-primario" onClick={() => (fotos.length ? aoConfirmar() : setErro('Tire pelo menos uma foto antes de confirmar.'))}>Confirmar retirada</button>
+        <button className="btn btn-primario" onClick={confirmar}>Confirmar coleta</button>
       </div>
     </Janela>
   );
 }
 
-/** Botão que abre a câmera (no celular) e guarda a foto no aparelho até subir. */
-export function BotaoFoto({ item, momento = 'antes', aoAdicionar }: { item: Item; momento?: Momento; aoAdicionar?: () => void }) {
-  const ref = useRef<HTMLInputElement>(null);
+/** Botão que abre a câmera (no celular) e guarda a foto no aparelho até subir. Com galeria, também deixa escolher fotos já tiradas. */
+export function BotaoFoto({ item, momento = 'antes', galeria, aoAdicionar }: { item: Item; momento?: Momento; galeria?: boolean; aoAdicionar?: () => void }) {
+  const camera = useRef<HTMLInputElement>(null);
+  const arquivos = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  const guardar = async (entrada: HTMLInputElement) => {
+    const fs = [...(entrada.files ?? [])]; entrada.value = '';
+    for (const f of fs) {
+      try {
+        const blob = await reduzirFoto(f), id = uid();
+        await app.guardarFoto(id, blob);
+        await app.executar({ tipo: 'foto', foto: { id, item_id: item.id, caminho: `${item.id}/${id}.jpg`, criado_em: new Date().toISOString(), momento } });
+        aoAdicionar?.();
+      } catch (x) { toast(String((x as Error).message)); }
+    }
+  };
   return (
     <>
-      <button type="button" className="foto" style={{ border: '2px dashed var(--line)', display: 'grid', placeItems: 'center', cursor: 'pointer', background: 'transparent' }} onClick={() => ref.current?.click()} aria-label="Adicionar foto">
-        <Icone nome="camera" />
-      </button>
-      <input ref={ref} type="file" accept="image/*" capture="environment" hidden onChange={async e => {
-        const f = e.target.files?.[0]; e.target.value = '';
-        if (!f) return;
-        try {
-          const blob = await reduzirFoto(f), id = uid();
-          await app.guardarFoto(id, blob);
-          await app.executar({ tipo: 'foto', foto: { id, item_id: item.id, caminho: `${item.id}/${id}.jpg`, criado_em: new Date().toISOString(), momento } });
-          aoAdicionar?.();
-        } catch (x) { toast(String((x as Error).message)); }
-      }} />
+      {galeria ? <>
+        <button type="button" className="foto foto-botao" onClick={() => camera.current?.click()} aria-label="Tirar foto com a câmera"><Icone nome="camera" /><span>Câmera</span></button>
+        <button type="button" className="foto foto-botao" onClick={() => arquivos.current?.click()} aria-label="Escolher foto da galeria"><Icone nome="galeria" /><span>Galeria</span></button>
+        <input ref={arquivos} data-foto="galeria" type="file" accept="image/*" multiple hidden onChange={e => void guardar(e.target)} />
+      </> : (
+        <button type="button" className="foto" style={{ border: '2px dashed var(--line)', display: 'grid', placeItems: 'center', cursor: 'pointer', background: 'transparent' }} onClick={() => camera.current?.click()} aria-label="Adicionar foto">
+          <Icone nome="camera" />
+        </button>
+      )}
+      <input ref={camera} data-foto="camera" type="file" accept="image/*" capture="environment" hidden onChange={e => void guardar(e.target)} />
     </>
   );
 }

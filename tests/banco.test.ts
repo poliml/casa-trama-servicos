@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const db = new PGlite();
-const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
+const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 const U = {
   admin: '00000000-0000-0000-0000-000000000001',
@@ -87,9 +87,11 @@ describe('pedidos por papel', () => {
   it('vendedor cria pedido próprio, mas não em nome de outro', async () => {
     await como(U.ana, async () => {
       await db.query(`insert into pedidos (id, numero, loja_id, vendedor_id, cliente_nome, cliente_tel, logistica) values ($1,'4821','centro',$2,'Cliente','(00) 90000-0001','loja')`, [PED_ANA, U.ana]);
-      await db.query(`insert into itens (id, pedido_id, servico_id, descricao, prestador, prazo_dias, etapa) values ($1,$2,'tl','Tapete 2x3','Lavanderia Aurora',10,'enviado')`, [ITEM_ANA, PED_ANA]);
-      await db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'enviado','Ana',$3)`, [uuid(), ITEM_ANA, U.ana]);
+      await db.query(`insert into itens (id, pedido_id, servico_id, descricao, prestador, prazo_dias, etapa) values ($1,$2,'tl','Tapete 2x3','Lavanderia Aurora',10,'retirada')`, [ITEM_ANA, PED_ANA]);
+      await db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'retirada','Ana',$3)`, [uuid(), ITEM_ANA, U.ana]);
     });
+    // o vendedor não cadastra item já coletado
+    await falha(como(U.ana, () => db.query(`insert into itens (id, pedido_id, servico_id, descricao, prestador, prazo_dias, etapa) values ($1,$2,'tl','Tapete 1x1','Lavanderia Aurora',10,'enviado')`, [uuid(), PED_ANA])));
     await falha(como(U.ana, () => db.query(`insert into pedidos (id, numero, loja_id, vendedor_id, cliente_nome, cliente_tel) values ($1,'4822','centro',$2,'X','(00) 90000-0002')`, [uuid(), U.bruno])));
   });
   it('funcionário cria pedido com motorista; motorista só vê esses', async () => {
@@ -109,9 +111,20 @@ describe('pedidos por papel', () => {
 });
 
 describe('etapas e follow-up', () => {
-  it('funcionário avança, mas não entrega pedido de cliente na loja', async () => {
+  const pode = (u: string, item: string, alvo: string) => como(u, async () => (await db.query<{ ok: boolean }>(`select privado.pode_registrar_etapa($1, $2::etapa) ok`, [item, alvo])).rows[0].ok);
+  it('a coleta e as fotos são do funcionário, não do vendedor', async () => {
+    await falha(como(U.ana, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'enviado','Ana',$3)`, [uuid(), ITEM_ANA, U.ana])));
+    await falha(como(U.ana, () => db.query(`insert into item_fotos (id, item_id, caminho) values ($1,$2,'v.jpg')`, [uuid(), ITEM_ANA])));
+    await como(U.func, () => db.query(`insert into item_fotos (id, item_id, caminho) values ($1,$2,'c.jpg')`, [uuid(), ITEM_ANA]));
+    await como(U.func, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'enviado','João',$3)`, [uuid(), ITEM_ANA, U.func]));
+  });
+  it('depois da coleta o vendedor segue com as etapas, mas a entrega é do funcionário', async () => {
+    expect(await pode(U.ana, ITEM_ANA, 'pronto')).toBe(true);
+    expect(await pode(U.ana, ITEM_ANA, 'entregue')).toBe(false);
+    expect(await pode(U.func, ITEM_ANA, 'entregue')).toBe(true);
+    expect(await pode(U.respCentro, ITEM_ANA, 'entregue')).toBe(true);
+    expect(await pode(U.respJardins, ITEM_ANA, 'entregue')).toBe(false);
     await como(U.func, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'servico','João',$3)`, [uuid(), ITEM_ANA, U.func]));
-    await falha(como(U.func, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'entregue','João',$3)`, [uuid(), ITEM_ANA, U.func])));
   });
   it('motorista confirma retirada; vendedor não registra em nome de outro', async () => {
     await como(U.mot, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'enviado','Rafael',$3)`, [uuid(), ITEM_MOT, U.mot]));
@@ -121,7 +134,7 @@ describe('etapas e follow-up', () => {
     // evento registrado sem internet, com horário anterior: não volta a etapa
     await como(U.func, () => db.query(`insert into item_eventos (id, item_id, etapa, em, por_nome, por_id) values ($1,$2,'enviado', now() - interval '3 days','João',$3)`, [uuid(), ITEM_ANA, U.func]));
     expect((await db.query<{ etapa: string }>(`select etapa from itens where id = $1`, [ITEM_ANA])).rows[0].etapa).toBe('servico');
-    expect((await db.query(`select * from item_eventos where item_id = $1`, [ITEM_ANA])).rows.length).toBe(3);
+    expect((await db.query(`select * from item_eventos where item_id = $1`, [ITEM_ANA])).rows.length).toBe(4);
     await como(U.ana, () => db.query(`insert into item_eventos (id, item_id, etapa, em, por_nome, por_id) values ($1,$2,'cancelado', now() - interval '1 day','Ana',$3)`, [uuid(), ITEM_ANA, U.ana]));
     await como(U.func, () => db.query(`insert into item_eventos (id, item_id, etapa, por_nome, por_id) values ($1,$2,'pronto','João',$3)`, [uuid(), ITEM_ANA, U.func]));
     expect((await db.query<{ etapa: string }>(`select etapa from itens where id = $1`, [ITEM_ANA])).rows[0].etapa).toBe('cancelado');

@@ -39,10 +39,14 @@ export function somaPrazo(inicio: number, dias: number, uteis: boolean): number 
   return d.getTime();
 }
 
-/** Sequência de etapas de um item, conforme quem faz e como chega ao cliente. */
-export function etapasDoItem(item: Pick<Item, 'interno'>, pedido: Pick<Pedido, 'logistica'>): Etapa[] {
+/**
+ * Sequência de etapas de um item, conforme quem faz o serviço.
+ * Todo item começa em "retirada" (aguardando coleta): o vendedor só cadastra e o
+ * funcionário confere, tira as fotos e confirma a coleta (ou o motorista, na casa do cliente).
+ */
+export function etapasDoItem(item: Pick<Item, 'interno'>): Etapa[] {
   return [
-    ...(pedido.logistica === 'motorista' ? ['retirada' as const] : []),
+    'retirada',
     ...(item.interno ? (['servico', 'pronto', 'entregue'] as const) : (['enviado', 'servico', 'pronto', 'recebido', 'entregue'] as const)),
   ];
 }
@@ -90,7 +94,7 @@ export interface InfoItem {
 
 export function infoItem(item: Item, pedido: Pedido, eventos: Evento[], followups: Followup[], eu: Perfil | null, agora = Date.now()): InfoItem {
   const evs = [...eventos].sort((a, b) => a.em.localeCompare(b.em));
-  const ets = etapasDoItem(item, pedido);
+  const ets = etapasDoItem(item);
   const cancelado = item.etapa === 'cancelado';
   const indice = ets.indexOf(item.etapa);
   const proxima = cancelado ? null : ets[indice + 1] ?? null;
@@ -108,20 +112,20 @@ export function infoItem(item: Item, pedido: Pedido, eventos: Evento[], followup
   if (proxima && eu && eu.status === 'ativo') {
     const r = eu.papel, mesmaLoja = pedido.loja_id === eu.loja_id;
     if (r === 'admin') pode = true;
-    else if (item.etapa === 'retirada') pode = (r === 'mot' && pedido.logistica === 'motorista') || (r === 'resp' && mesmaLoja);
-    else if (proxima === 'entregue') pode = (r === 'resp' && mesmaLoja) || (pedido.logistica === 'motorista' ? r === 'mot' : (r === 'vend' && pedido.vendedor_id === eu.id));
+    // coleta e entrega: funcionário ou responsável da loja (e o motorista, quando é ele quem vai ao cliente)
+    else if (item.etapa === 'retirada' || proxima === 'entregue') pode = ((r === 'func' || r === 'resp') && mesmaLoja) || (r === 'mot' && pedido.logistica === 'motorista');
     else pode = r !== 'mot' && mesmaLoja;
   }
   let aguardando = '';
   if (proxima && !pode) {
-    if (item.etapa === 'retirada') aguardando = 'Aguardando o motorista retirar na casa do cliente.';
-    else if (proxima === 'entregue') aguardando = pedido.logistica === 'motorista' ? 'O motorista marca a entrega.' : 'O vendedor marca a entrega ao cliente.';
+    if (item.etapa === 'retirada') aguardando = pedido.logistica === 'motorista' ? 'Aguardando a retirada na casa do cliente (motorista ou funcionário confirma com fotos).' : 'Aguardando o funcionário conferir, tirar as fotos e confirmar a coleta.';
+    else if (proxima === 'entregue') aguardando = pedido.logistica === 'motorista' ? 'O motorista ou o funcionário marca a entrega.' : 'O funcionário marca a entrega ao cliente.';
   }
   const comPrazo = [...followups].filter(f => f.novo_prazo).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
   const novoPrazo = comPrazo.length ? comPrazo.at(-1)!.novo_prazo : null;
   return {
     etapas: ets, indice, proxima, inicio, prazo, concluidoEm, atrasado, diasAtraso, pronto, pode,
-    acao: item.etapa === 'retirada' ? 'Tirar fotos e confirmar retirada' : (proxima ? ACOES[proxima] ?? ETAPAS[proxima] : ''),
+    acao: item.etapa === 'retirada' ? 'Tirar fotos e confirmar coleta' : (proxima ? ACOES[proxima] ?? ETAPAS[proxima] : ''),
     aguardando,
     prazoTexto: prazo ? `até ${fmtCurta(prazo)} (${prazoTexto(item.prazo_dias, item.prazo_uteis)})` : prazoTexto(item.prazo_dias, item.prazo_uteis),
     novoPrazo,
@@ -165,6 +169,12 @@ export function proximoNumeroInterno(cliente: string, numerosDaLoja: string[]): 
   return `${nome}-${String(max + 1).padStart(5, '0')}`;
 }
 
-/** Mínimo de fotos de cada item no cadastro do pedido (o "antes" da lavagem): visão geral + detalhe. */
+/** Mínimo de fotos de cada item na confirmação da coleta (o "antes" da lavagem): visão geral + detalhe. */
 export const FOTOS_MINIMAS = 2;
 export const faltamFotos = (qtd: number) => Math.max(0, FOTOS_MINIMAS - qtd);
+
+/** As fotos são do funcionário (e do responsável, do motorista na retirada e do administrador); o vendedor só cadastra. */
+export const podeFotografar = (pedido: Pedido, eu: Perfil | null) =>
+  !!eu && eu.status === 'ativo' && (eu.papel === 'admin'
+    || ((eu.papel === 'func' || eu.papel === 'resp') && eu.loja_id === pedido.loja_id)
+    || (eu.papel === 'mot' && pedido.logistica === 'motorista'));

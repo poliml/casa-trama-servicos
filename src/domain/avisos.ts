@@ -43,6 +43,14 @@ export function avisosPara(dados: Dados, eu: Perfil, agora = Date.now()): Aviso[
       if (pronto) out.push({ chave: `entrega:${it.id}`, tipo: 'entrega', em: new Date(it.etapa_em).getTime(), pedidoId: p.id, persistente: false,
         titulo: `Nova entrega · Pedido ${p.numero}`, texto: `${p.cliente_nome} · ${p.cliente_end}` });
     }
+    // coletas para conferir e entregas ao cliente na loja: para o funcionário da loja
+    if (eu.papel === 'func' && p.loja_id === eu.loja_id) {
+      if (it.etapa === 'retirada') out.push({ chave: `coleta:${it.id}`, tipo: 'retirada', em: new Date(it.criado_em).getTime(), pedidoId: p.id, persistente: false,
+        titulo: `Conferir coleta · Pedido ${p.numero}`, texto: `${nomeCurto(dados, it)} · ${p.cliente_nome} · tirar as fotos e confirmar` });
+      const pronto = it.etapa === 'recebido' || (it.interno && it.etapa === 'pronto');
+      if (pronto && p.logistica === 'loja') out.push({ chave: `entrega:${it.id}`, tipo: 'entrega', em: new Date(it.etapa_em).getTime(), pedidoId: p.id, persistente: false,
+        titulo: `Pronto para entregar · Pedido ${p.numero}`, texto: `${nomeCurto(dados, it)} · ${p.cliente_nome}` });
+    }
     // atrasos: para administrador e responsável da loja
     if (eu.papel === 'admin' || (eu.papel === 'resp' && p.loja_id === eu.loja_id)) {
       const info = infoItem(it, p, evs, dados.followups.filter(f => f.item_id === it.id), eu, agora);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { avisosPara, naoLidos } from '../src/domain/avisos';
 import { csv, planilhaXlsx, relatorioPdf, tabelaPdf } from '../src/domain/exportar';
 import { indicadores } from '../src/domain/indicadores';
-import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, somaPrazo , proximoNumeroInterno } from '../src/domain/regras';
+import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, podeFotografar, somaPrazo , proximoNumeroInterno } from '../src/domain/regras';
 import { aplicar } from '../src/data/ops';
 import { dadosVazios, type Dados, type Evento, type Item, type Pedido, type Perfil } from '../src/domain/tipos';
 
@@ -22,9 +22,9 @@ describe('prazos', () => {
     expect(new Date(somaPrazo(sexta, 5, true)).getDate()).toBe(11);     // sexta seguinte
     expect(somaPrazo(sexta, 2, false)).toBe(sexta + 2 * DIA);
   });
-  it('etapas mudam conforme quem faz e como o cliente recebe', () => {
-    expect(etapasDoItem({ interno: false }, { logistica: 'motorista' })).toEqual(['retirada', 'enviado', 'servico', 'pronto', 'recebido', 'entregue']);
-    expect(etapasDoItem({ interno: true }, { logistica: 'loja' })).toEqual(['servico', 'pronto', 'entregue']);
+  it('todo item começa aguardando a coleta e as etapas mudam conforme quem faz', () => {
+    expect(etapasDoItem({ interno: false })).toEqual(['retirada', 'enviado', 'servico', 'pronto', 'recebido', 'entregue']);
+    expect(etapasDoItem({ interno: true })).toEqual(['retirada', 'servico', 'pronto', 'entregue']);
   });
   it('etapa atual segue o horário e o cancelamento vale sempre', () => {
     expect(etapaAtual([ev('a', 'servico', 5), ev('a', 'enviado', 8)], 'enviado')).toBe('servico');
@@ -44,12 +44,28 @@ describe('atraso e follow-up', () => {
     expect(podeFollowup(pedido, info, ana)).toBe(true);
     expect(podeFollowup(pedido, info, joao)).toBe(false);
   });
-  it('equipe da loja avança; só o vendedor do pedido entrega ao cliente', () => {
+  it('equipe da loja avança; o funcionário confirma coleta e entrega, não o vendedor', () => {
     expect(infoItem(it1, pedido, evs, [], joao, agora).pode).toBe(true);
+    expect(infoItem(it1, pedido, evs, [], ana, agora).pode).toBe(true);
     expect(infoItem(it1, pedido, evs, [], { ...joao, loja_id: 'jardins' }, agora).pode).toBe(false);
     const pronto = item('i2', 'recebido');
-    expect(infoItem(pronto, pedido, [ev('i2', 'enviado', 5), ev('i2', 'recebido', 1)], [], ana, agora).pode).toBe(true);
-    expect(infoItem(pronto, pedido, [ev('i2', 'enviado', 5), ev('i2', 'recebido', 1)], [], joao, agora).pode).toBe(false);
+    const evsPronto = [ev('i2', 'enviado', 5), ev('i2', 'recebido', 1)];
+    expect(infoItem(pronto, pedido, evsPronto, [], ana, agora).pode).toBe(false);
+    expect(infoItem(pronto, pedido, evsPronto, [], ana, agora).aguardando).toBe('O funcionário marca a entrega ao cliente.');
+    expect(infoItem(pronto, pedido, evsPronto, [], joao, agora).pode).toBe(true);
+    const novo = item('i3', 'retirada');
+    expect(infoItem(novo, pedido, [ev('i3', 'retirada', 0)], [], ana, agora).pode).toBe(false);
+    const coleta = infoItem(novo, pedido, [ev('i3', 'retirada', 0)], [], joao, agora);
+    expect(coleta.pode).toBe(true);
+    expect(coleta.acao).toBe('Tirar fotos e confirmar coleta');
+    expect(coleta.proxima).toBe('enviado');
+    expect(coleta.inicio).toBeNull(); // o prazo só conta depois da coleta
+  });
+  it('fotos são do funcionário, não do vendedor', () => {
+    expect(podeFotografar(pedido, joao)).toBe(true);
+    expect(podeFotografar(pedido, ana)).toBe(false);
+    expect(podeFotografar(pedido, admin)).toBe(true);
+    expect(podeFotografar(pedido, { ...joao, loja_id: 'jardins' })).toBe(false);
   });
 });
 
@@ -132,7 +148,7 @@ describe('nº de referência opcional', () => {
 });
 
 import { faltamFotos, FOTOS_MINIMAS } from '../src/domain/regras';
-describe('fotos obrigatórias no cadastro', () => {
+describe('fotos obrigatórias na coleta', () => {
   it('pede duas fotos por item', () => {
     expect(FOTOS_MINIMAS).toBe(2);
     expect([0, 1, 2, 3].map(faltamFotos)).toEqual([2, 1, 0, 0]);

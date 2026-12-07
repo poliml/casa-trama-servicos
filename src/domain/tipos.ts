@@ -75,7 +75,7 @@ export interface Evento {
 }
 
 export type Momento = 'antes' | 'depois';
-/** momento: antes da lavagem (cadastro, retirada) ou depois (volta da empresa). Fotos antigas no aparelho podem vir sem ele. */
+/** momento: antes da lavagem (coleta) ou depois (volta da empresa). Fotos antigas no aparelho podem vir sem ele. */
 export interface Foto { id: string; item_id: string; caminho: string; criado_em: string; momento?: Momento }
 
 /** Problema encontrado quando o item volta da empresa. */
@@ -127,7 +127,7 @@ export const PAPEIS: Record<Papel, string> = {
 export const CATEGORIAS: Record<Categoria, string> = { tapete: 'Tapete', estofado: 'Estofado', movel: 'Móvel', outro: 'Outro' };
 export const TIPOS_TAPETE = ['Sintético', 'Persa', 'Lã', 'Couro', 'Outro'];
 export const ETAPAS: Record<Etapa, string> = {
-  retirada: 'Aguardando retirada', enviado: 'Enviado', servico: 'Em serviço', pronto: 'Pronto',
+  retirada: 'Aguardando coleta', enviado: 'Enviado', servico: 'Em serviço', pronto: 'Pronto',
   recebido: 'Recebido na loja', entregue: 'Entregue', cancelado: 'Cancelado',
 };
 export const ACOES: Partial<Record<Etapa, string>> = {

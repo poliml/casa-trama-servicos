@@ -74,6 +74,7 @@ export function Inicio({ eu }: { eu: Perfil }) {
   const prontos = ativos.filter(x => x.info.pronto);
   const fora = ativos.filter(x => !x.item.interno && ['enviado', 'servico', 'pronto'].includes(x.item.etapa));
   const naLoja = ativos.filter(x => x.item.interno && x.item.etapa === 'servico');
+  const coletas = ativos.filter(x => x.item.etapa === 'retirada');
   const nomeLoja = dados.lojas.find(l => l.id === eu.loja_id)?.nome ?? '';
 
   let titulo = '', sobre = nomeLoja, conteudo = null;
@@ -94,23 +95,25 @@ export function Inicio({ eu }: { eu: Perfil }) {
   } else if (eu.papel === 'func') {
     titulo = 'Hoje na loja';
     conteudo = <>
-      <div className="grade-2"><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
+      <div className="grade-2"><Stat n={coletas.length} rotulo="A coletar (fotos)" tipo="laranja" {...botao('retiradas')} /><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
+      {ver('retiradas') && <Secao titulo="Conferir e confirmar coleta" itens={coletas} vazio="Nenhuma coleta para conferir." acao aoAgir={avancar} auto={!!filtro} />}
       {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." acao aoAgir={avancar} mostrarPrestador auto />}
       {filtro === 'atrasados' && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} auto />}
       {!filtro && <Secao titulo="Buscar no prestador" itens={fora.filter(x => x.item.etapa === 'pronto')} vazio="Nada pronto nos prestadores." acao aoAgir={avancar} mostrarPrestador />}
       {ver('naLoja') && <Secao titulo="Serviços na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} auto={!!filtro} />}
-      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." auto={!!filtro} />}
+      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." acao aoAgir={avancar} auto={!!filtro} />}
       {!filtro && <Secao titulo="Enviados hoje" itens={ativos.filter(x => dados.eventos.some(e => e.item_id === x.item.id && e.etapa === 'enviado' && mesmoDia(e.em, agora)))} vazio="Nada enviado hoje." mostrarPrestador auto />}
     </>;
   } else if (eu.papel === 'resp') {
     titulo = `Loja ${dados.lojas.find(l => l.id === eu.loja_id)?.curto ?? ''}`;
     conteudo = <>
-      <div className="grade-2"><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
+      <div className="grade-2"><Stat n={coletas.length} rotulo="A coletar (fotos)" tipo="laranja" {...botao('retiradas')} /><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
       {!filtro && <Aprovacoes eu={eu} />}
+      {ver('retiradas') && <Secao titulo="Conferir e confirmar coleta" itens={coletas} vazio="Nenhuma coleta para conferir." acao aoAgir={avancar} auto={!!filtro} />}
       {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." mostrarPrestador auto />}
       {filtro === 'naLoja' && <Secao titulo="Em serviço na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} auto />}
       {ver('atrasados') && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} auto={!!filtro} />}
-      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." auto />}
+      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." acao aoAgir={avancar} auto />}
     </>;
   } else if (eu.papel === 'mot') {
     const ret = ativos.filter(x => x.item.etapa === 'retirada'), ent = prontos.filter(x => x.pedido.logistica === 'motorista');

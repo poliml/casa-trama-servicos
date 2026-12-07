@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { app, uid, useApp } from '../../data/sincronizacao';
-import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, prazoTexto, tituloItem } from '../../domain/regras';
+import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, podeFotografar, prazoTexto, tituloItem } from '../../domain/regras';
 import { ETAPAS, MOTIVOS, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, FotoItem, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { BotaoFoto, classeEtapa, completar, useAcoes, type ItemCompleto } from '../itens';
@@ -51,6 +51,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
   const itens = completar(dados, [p], eu);
   const loja = dados.lojas.find(l => l.id === p.loja_id);
   const vendedor = dados.perfis.find(u => u.id === p.vendedor_id)?.nome ?? '';
+  const fotografa = podeFotografar(p, eu); // fotos são do funcionário; o vendedor só vê
 
   return (
     <>
@@ -77,7 +78,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
             const antes = fotosDo(dados, x.item.id, 'antes'), depois = fotosDo(dados, x.item.id, 'depois');
             const ocs = ocorrenciasDo(dados, x.item.id);
             const voltou = !x.item.interno && ['recebido', 'entregue'].includes(x.item.etapa);
-            const podeProblema = voltou && eu.status === 'ativo' && (eu.papel === 'admin' || (eu.papel !== 'mot' && eu.loja_id === p.loja_id));
+            const podeProblema = voltou && fotografa && eu.papel !== 'mot';
             const hist = dados.eventos.filter(e => e.item_id === x.item.id).sort((a, b) => a.em.localeCompare(b.em));
             const fus = dados.followups.filter(f => f.item_id === x.item.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
             const cancelado = x.item.etapa === 'cancelado';
@@ -103,7 +104,8 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                 {x.item.interno ? (
                   <div className="linha">
                     {antes.map(f => <FotoItem key={f.id} foto={f} />)}
-                    {!cancelado && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
+                    {!antes.length && !fotografa && x.item.etapa === 'retirada' && <span className="pequeno mudo">Fotos tiradas pelo funcionário na coleta.</span>}
+                    {!cancelado && fotografa && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
                   </div>
                 ) : (
                   <div className="duas">
@@ -111,15 +113,16 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                       <span className="rotulo">Antes da lavagem</span>
                       <div className="linha">
                         {antes.map(f => <FotoItem key={f.id} foto={f} />)}
-                        {!cancelado && !voltou && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
+                        {!cancelado && !voltou && fotografa && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
                         {!antes.length && voltou && <span className="pequeno mudo">Sem fotos.</span>}
+                        {!antes.length && !fotografa && x.item.etapa === 'retirada' && <span className="pequeno mudo">Tiradas pelo funcionário na coleta.</span>}
                       </div>
                     </div>
                     <div className="lista" style={{ gap: 6 }}>
                       <span className="rotulo">Depois da lavagem</span>
                       <div className="linha">
                         {depois.map(f => <FotoItem key={f.id} foto={f} />)}
-                        {voltou && !cancelado && <BotaoFoto item={x.item} momento="depois" aoAdicionar={() => toast('Foto adicionada')} />}
+                        {voltou && !cancelado && fotografa && <BotaoFoto item={x.item} momento="depois" aoAdicionar={() => toast('Foto adicionada')} />}
                         {!voltou && !depois.length && <span className="pequeno mudo">Tiradas quando o item voltar da empresa.</span>}
                       </div>
                     </div>

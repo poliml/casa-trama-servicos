@@ -34,6 +34,8 @@ const caminhos: Record<string, ReactNode> = {
   recolher: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></>,
   expandir: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></>,
   topo: <path d="m18 15-6-6-6 6" />,
+  galeria: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
+  fechar: <path d="M18 6 6 18M6 6l12 12" />,
   busca: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
 };
 export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string; tam?: number }) => (

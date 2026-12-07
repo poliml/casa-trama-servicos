@@ -2,7 +2,7 @@ import { app, useApp } from '../../data/sincronizacao';
 import { avisosPara, ehNovo } from '../../domain/avisos';
 import { relativo } from '../../domain/regras';
 import type { Perfil } from '../../domain/tipos';
-import { Icone, PilulaSinc, useNav, Vazio } from '../comum';
+import { Icone, PilulaSinc, Rolagem, useNav, Vazio } from '../comum';
 
 const cor = { chegou: 'var(--ok)', entrega: 'var(--accent)', retirada: 'var(--accent)', cadastro: '#8a7f73', atrasado: 'var(--accent-700)' } as const;
 
@@ -17,8 +17,8 @@ export function Avisos({ eu }: { eu: Perfil }) {
         <div><div className="sobretitulo">{eu.papel === 'vend' ? 'Seus pedidos' : 'Sua rotina'}</div><h1>Avisos</h1></div>
         <div className="linha"><PilulaSinc />{naoLidos.length > 0 && <button className="btn btn-secundario" onClick={() => void app.executar({ tipo: 'lido', chaves: naoLidos.map(a => a.chave) })}>Marcar como lidos</button>}</div>
       </div>
-      <div className="lista" style={{ maxWidth: 720 }}>
-        {avisos.length ? avisos.map(a => {
+      {avisos.length ? <Rolagem itens={avisos} nome={['aviso', 'avisos']}>{vis => <div className="lista" style={{ maxWidth: 720 }}>
+        {vis.map(a => {
           const novo = ehNovo(a, dados.lidos);
           return (
             <button key={a.chave} className={`cartao${novo ? ' ok' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} onClick={() => {
@@ -34,8 +34,8 @@ export function Avisos({ eu }: { eu: Perfil }) {
               {novo && <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent)', flex: 'none' }} aria-label="Não lido" />}
             </button>
           );
-        }) : <Vazio>Tudo em dia. Os avisos importantes para você aparecem aqui.</Vazio>}
-      </div>
+        })}
+      </div>}</Rolagem> : <div className="lista" style={{ maxWidth: 720 }}><Vazio>Tudo em dia. Os avisos importantes para você aparecem aqui.</Vazio></div>}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useApp } from '../../data/sincronizacao';
 import { indicadores } from '../../domain/indicadores';
 import { completar, BotoesExportar, LinhaItem } from '../itens';
-import { PilulaSinc, Vazio } from '../comum';
+import { PilulaSinc, Rolagem, Vazio } from '../comum';
 
 function Grupos({ titulo, grupos }: { titulo: string; grupos: ReturnType<typeof indicadores>['porVendedor'] }) {
   return (
@@ -69,12 +69,12 @@ export function Painel() {
 
       <section className="secao">
         <h2>Atrasados sem follow-up <span className="contador">{semFollowup.length}</span></h2>
-        <div className="grade">{semFollowup.length ? semFollowup.map(x => <LinhaItem key={x.item.id} x={x} mostrarLoja mostrarPrestador />) : <Vazio>Todos os atrasados já têm follow-up.</Vazio>}</div>
+        {semFollowup.length ? <Rolagem itens={semFollowup} auto={false}>{vis => <div className="grade">{vis.map(x => <LinhaItem key={x.item.id} x={x} mostrarLoja mostrarPrestador />)}</div>}</Rolagem> : <div className="grade"><Vazio>Todos os atrasados já têm follow-up.</Vazio></div>}
       </section>
 
       <section className="secao">
         <h2>Todos os atrasados <span className="contador">{atrasados.length}</span></h2>
-        <div className="grade">{atrasados.length ? <><BotoesExportar itens={atrasados} />{atrasados.map(x => <LinhaItem key={x.item.id} x={x} mostrarLoja mostrarPrestador />)}</> : <Vazio>Nenhum item atrasado.</Vazio>}</div>
+        {atrasados.length ? <Rolagem itens={atrasados}>{vis => <div className="grade"><BotoesExportar itens={atrasados} />{vis.map(x => <LinhaItem key={x.item.id} x={x} mostrarLoja mostrarPrestador />)}</div>}</Rolagem> : <div className="grade"><Vazio>Nenhum item atrasado.</Vazio></div>}
       </section>
     </>
   );

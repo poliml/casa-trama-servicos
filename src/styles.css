@@ -165,3 +165,8 @@ textarea.entrada { min-height: 84px; resize: vertical; }
 /* ---------- entrada (login) ---------- */
 .entrada-tela { min-height: 100vh; display: grid; place-items: center; padding: 24px 18px; }
 .entrada-caixa { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; }
+
+/* ---------- listas longas ---------- */
+.rolagem-fim { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 0 6px; text-align: center; }
+.ir-topo { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 30; width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--surface); color: var(--accent-700); box-shadow: var(--shadow); cursor: pointer; }
+@media (min-width: 900px) { .ir-topo { bottom: 28px; right: 28px; } }

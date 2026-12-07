@@ -3,7 +3,7 @@ import { useApp } from '../../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../../domain/exportar';
 import { DIA, fimDoDia, fmtCurta, fmtData, fmtDia, hojeISO, pedidosVisiveis, tituloItem } from '../../domain/regras';
 import { ETAPAS, type Perfil } from '../../domain/tipos';
-import { Chips, Icone, PilulaSinc, useNav, useToast, Vazio } from '../comum';
+import { Chips, Icone, PilulaSinc, Rolagem, useNav, useToast, Vazio } from '../comum';
 import { classeEtapa, completar, type ItemCompleto } from '../itens';
 
 type Filtro = 'andamento' | 'retirada' | 'empresa' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
@@ -185,8 +185,8 @@ export function Pedidos({ eu }: { eu: Perfil }) {
           <button className="btn btn-secundario" onClick={() => exportar('csv')} disabled={!itensTela.length}><Icone nome="baixar" tam={16} />CSV</button>
         </div>
       </div>
-      <div className="grade" style={{ marginTop: 18 }}>
-        {cartoes.length ? cartoes.map(({ p, xs, atrasado }) => (
+      {cartoes.length ? <Rolagem itens={cartoes} nome={['pedido', 'pedidos']} chave={[q, filtro, loja, periodo, de, ate, chegada, avancada, bLacre, bCliente, bEmpresa].join('|')}>{vis => <div className="grade" style={{ marginTop: 18 }}>
+        {vis.map(({ p, xs, atrasado }) => (
           <button key={p.id} className="cartao" onClick={() => ir({ tela: 'pedido', pedidoId: p.id })}>
             <div className="linha entre"><span className="lacre"><small>Nº </small>{p.numero}</span>{atrasado && <span className="tag forte">Atrasado</span>}</div>
             <strong>{p.cliente_nome}</strong>
@@ -198,8 +198,8 @@ export function Pedidos({ eu }: { eu: Perfil }) {
               </div>
             ))}
           </button>
-        )) : <Vazio>Nenhum pedido com esse filtro ou busca.</Vazio>}
-      </div>
+        ))}
+      </div>}</Rolagem> : <div className="grade" style={{ marginTop: 18 }}><Vazio>Nenhum pedido com esse filtro ou busca.</Vazio></div>}
     </>
   );
 }

@@ -2,28 +2,32 @@ import { useState } from 'react';
 import { app, useApp } from '../../data/sincronizacao';
 import { fmtCurta, pedidosVisiveis, relativo } from '../../domain/regras';
 import { PAPEIS, type Perfil } from '../../domain/tipos';
-import { PilulaSinc, Stat, useNav, useToast, Vazio } from '../comum';
+import { PilulaSinc, Rolagem, Stat, useNav, useToast, Vazio } from '../comum';
 import { BotoesExportar, completar, LinhaItem, useAcoes, type ItemCompleto } from '../itens';
 
 const porPrazo = (xs: ItemCompleto[]) => [...xs].sort((a, b) => (a.info.prazo ?? 0) - (b.info.prazo ?? 0));
 const mesmoDia = (a: number | string, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
-function Secao({ titulo, itens, vazio, ...op }: { titulo: string; itens: ItemCompleto[]; vazio: string; acao?: boolean; mostrarLoja?: boolean; mostrarEndereco?: boolean; mostrarPrestador?: boolean; aoAgir?: (x: ItemCompleto) => void }) {
+// `auto`: carrega mais sozinho ao rolar. Só na lista que fica por último na tela; nas outras, botão "Ver mais"
+// (senão a lista de cima cresceria sozinha e empurraria as de baixo).
+function Secao({ titulo, itens, vazio, auto, ...op }: { titulo: string; itens: ItemCompleto[]; vazio: string; auto?: boolean; acao?: boolean; mostrarLoja?: boolean; mostrarEndereco?: boolean; mostrarPrestador?: boolean; aoAgir?: (x: ItemCompleto) => void }) {
   return (
     <section className="secao">
       <h2>{titulo} <span className="contador">{itens.length}</span></h2>
-      <div className="grade">
-        {itens.length ? itens.map(x => <LinhaItem key={x.item.id} x={x} {...op} />) : <Vazio>{vazio}</Vazio>}
-      </div>
+      {itens.length ? <Rolagem itens={itens} auto={auto}>{vis => <div className="grade">{vis.map(x => <LinhaItem key={x.item.id} x={x} {...op} />)}</div>}</Rolagem> : <div className="grade"><Vazio>{vazio}</Vazio></div>}
     </section>
   );
 }
 
-function SecaoAtrasados({ itens, ...op }: { itens: ItemCompleto[]; acao?: boolean; aoAgir?: (x: ItemCompleto) => void }) {
+function ListaAtrasados({ itens, auto, ...op }: { itens: ItemCompleto[]; auto?: boolean; acao?: boolean; aoAgir?: (x: ItemCompleto) => void }) {
+  return <Rolagem itens={itens} auto={auto}>{vis => <div className="grade"><BotoesExportar itens={itens} />{vis.map(x => <LinhaItem key={x.item.id} x={x} {...op} mostrarPrestador />)}</div>}</Rolagem>;
+}
+
+function SecaoAtrasados({ itens, ...op }: { itens: ItemCompleto[]; auto?: boolean; acao?: boolean; aoAgir?: (x: ItemCompleto) => void }) {
   return (
     <section className="secao">
       <h2>Atrasados <span className="contador">{itens.length}</span></h2>
-      <div className="grade">{itens.length ? <><BotoesExportar itens={itens} />{itens.map(x => <LinhaItem key={x.item.id} x={x} {...op} mostrarPrestador />)}</> : <Vazio>Nenhum item atrasado.</Vazio>}</div>
+      {itens.length ? <ListaAtrasados itens={itens} {...op} /> : <div className="grade"><Vazio>Nenhum item atrasado.</Vazio></div>}
     </section>
   );
 }
@@ -82,39 +86,39 @@ export function Inicio({ eu }: { eu: Perfil }) {
       {ver('atrasados') && atrasados.length > 0 && <section className="secao">
         <h2>Atrasados <span className="contador">{atrasados.length}</span></h2>
         <p className="pequeno mudo" style={{ marginTop: -6 }}>Fale com a empresa e registre o follow-up no item. {atrasados.filter(x => !dados.followups.some(f => f.item_id === x.item.id)).length} ainda sem follow-up.</p>
-        <div className="grade"><BotoesExportar itens={atrasados} />{atrasados.map(x => <LinhaItem key={x.item.id} x={x} mostrarPrestador />)}</div>
+        <ListaAtrasados itens={atrasados} auto={!!filtro} />
       </section>}
-      {ver('prontos') && <Secao titulo="Prontos para o cliente" itens={prontos} vazio="Nenhum item pronto agora." acao aoAgir={avancar} />}
-      {ver('andamento') && <Secao titulo="Em andamento" itens={filtro === 'andamento' ? andamento : andamento.filter(x => !x.info.atrasado)} vazio="Nada em andamento." mostrarPrestador />}
+      {ver('prontos') && <Secao titulo="Prontos para o cliente" itens={prontos} vazio="Nenhum item pronto agora." acao aoAgir={avancar} auto={!!filtro} />}
+      {ver('andamento') && <Secao titulo="Em andamento" itens={filtro === 'andamento' ? andamento : andamento.filter(x => !x.info.atrasado)} vazio="Nada em andamento." mostrarPrestador auto />}
     </>;
   } else if (eu.papel === 'func') {
     titulo = 'Hoje na loja';
     conteudo = <>
       <div className="grade-2"><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
-      {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." acao aoAgir={avancar} mostrarPrestador />}
-      {filtro === 'atrasados' && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} />}
+      {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." acao aoAgir={avancar} mostrarPrestador auto />}
+      {filtro === 'atrasados' && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} auto />}
       {!filtro && <Secao titulo="Buscar no prestador" itens={fora.filter(x => x.item.etapa === 'pronto')} vazio="Nada pronto nos prestadores." acao aoAgir={avancar} mostrarPrestador />}
-      {ver('naLoja') && <Secao titulo="Serviços na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} />}
-      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." />}
-      {!filtro && <Secao titulo="Enviados hoje" itens={ativos.filter(x => dados.eventos.some(e => e.item_id === x.item.id && e.etapa === 'enviado' && mesmoDia(e.em, agora)))} vazio="Nada enviado hoje." mostrarPrestador />}
+      {ver('naLoja') && <Secao titulo="Serviços na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} auto={!!filtro} />}
+      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." auto={!!filtro} />}
+      {!filtro && <Secao titulo="Enviados hoje" itens={ativos.filter(x => dados.eventos.some(e => e.item_id === x.item.id && e.etapa === 'enviado' && mesmoDia(e.em, agora)))} vazio="Nada enviado hoje." mostrarPrestador auto />}
     </>;
   } else if (eu.papel === 'resp') {
     titulo = `Loja ${dados.lojas.find(l => l.id === eu.loja_id)?.curto ?? ''}`;
     conteudo = <>
       <div className="grade-2"><Stat n={fora.length} rotulo="Fora (lavanderia / oficina)" tipo="laranja" {...botao('fora')} /><Stat n={naLoja.length} rotulo="Em serviço na loja" tipo="neutro" {...botao('naLoja')} /><Stat n={prontos.length} rotulo="Prontos p/ entregar" tipo="verde" {...botao('prontos')} /><Stat n={atrasados.length} rotulo="Atrasados" tipo="alerta" {...botao('atrasados')} /></div>
       {!filtro && <Aprovacoes eu={eu} />}
-      {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." mostrarPrestador />}
-      {filtro === 'naLoja' && <Secao titulo="Em serviço na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} />}
-      {ver('atrasados') && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} />}
-      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." />}
+      {filtro === 'fora' && <Secao titulo="Fora (lavanderia / oficina)" itens={porPrazo(fora)} vazio="Nada fora da loja agora." mostrarPrestador auto />}
+      {filtro === 'naLoja' && <Secao titulo="Em serviço na loja" itens={naLoja} vazio="Nenhum serviço na loja agora." acao aoAgir={avancar} auto />}
+      {ver('atrasados') && <SecaoAtrasados itens={atrasados} acao aoAgir={avancar} auto={!!filtro} />}
+      {ver('prontos') && <Secao titulo="Prontos para entregar" itens={prontos} vazio="Nenhum item aguardando o cliente." auto />}
     </>;
   } else if (eu.papel === 'mot') {
     const ret = ativos.filter(x => x.item.etapa === 'retirada'), ent = prontos.filter(x => x.pedido.logistica === 'motorista');
     titulo = 'Entregas'; sobre = 'Todas as lojas';
     conteudo = <>
       <div className="grade-2"><Stat n={ret.length} rotulo="Retiradas" tipo="laranja" {...botao('retiradas')} /><Stat n={ent.length} rotulo="Entregas" tipo="verde" {...botao('entregas')} /></div>
-      {ver('retiradas') && <Secao titulo="Retirar na casa do cliente" itens={ret} vazio="Nenhuma retirada pendente." acao aoAgir={avancar} mostrarEndereco mostrarLoja />}
-      {ver('entregas') && <Secao titulo="Entregar ao cliente" itens={ent} vazio="Nenhuma entrega pendente." acao aoAgir={avancar} mostrarEndereco mostrarLoja />}
+      {ver('retiradas') && <Secao titulo="Retirar na casa do cliente" itens={ret} vazio="Nenhuma retirada pendente." acao aoAgir={avancar} mostrarEndereco mostrarLoja auto={!!filtro} />}
+      {ver('entregas') && <Secao titulo="Entregar ao cliente" itens={ent} vazio="Nenhuma entrega pendente." acao aoAgir={avancar} mostrarEndereco mostrarLoja auto />}
     </>;
   } else {
     titulo = 'Visão geral'; sobre = 'Todas as lojas';
@@ -145,7 +149,7 @@ export function Inicio({ eu }: { eu: Perfil }) {
         </div>
       </section>
       <Aprovacoes eu={eu} />
-      <Secao titulo="Atrasados nas lojas" itens={atrasados} vazio="Nenhum item atrasado." mostrarLoja mostrarPrestador />
+      <Secao titulo="Atrasados nas lojas" itens={atrasados} vazio="Nenhum item atrasado." mostrarLoja mostrarPrestador auto />
     </>;
   }
 

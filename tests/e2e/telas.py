@@ -82,17 +82,17 @@ with sync_playwright() as p:
     if not pg.locator('section .cartao .btn-primario').count():   # sem ação no início: abre um pedido em andamento
         pg.locator('.abas').get_by_role('button', name='Pedidos').click()
         pg.locator('.grade > button.cartao').first.click()
-    botao = pg.locator('.cartao .btn-primario').first
+    botao = pg.locator('.cartao .btn-primario:visible').first
     rotulo = botao.inner_text(); botao.click()
     if rotulo == 'Marcar recebido na loja':   # a volta da lavagem pede foto e a situação
         pg.locator('.janela input[type=file]').set_input_files({'name': 'f.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg()})
         pg.get_by_role('button', name='Recebido OK').click(); pg.get_by_role('button', name='Confirmar recebimento').click()
-    expect(pg.locator('.pilula')).to_contain_text('Offline ·')
-    expect(pg.locator('.pilula')).to_contain_text('pendente')
+    expect(pg.locator('.pilula:visible')).to_contain_text('Offline ·')
+    expect(pg.locator('.pilula:visible')).to_contain_text('pendente')
     pg.screenshot(path=f'{SHOTS}/offline.png')
     pg.evaluate('window.__offline = false'); ctx.set_offline(False)
     pg.evaluate("window.dispatchEvent(new Event('online'))")
-    expect(pg.locator('.pilula').first).to_have_text('Sincronizado', timeout=8000)
+    expect(pg.locator('.pilula:visible').first).to_have_text('Sincronizado', timeout=8000)
     print('2 offline ok ·', rotulo)
 
     # 3. funcionário cria pedido com foto

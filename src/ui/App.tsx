@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { app, useApp } from '../data/sincronizacao';
 import { avisosPara, naoLidos } from '../domain/avisos';
 import type { Perfil as TPerfil } from '../domain/tipos';
-import { Icone, Marca, NavCtx, ToastProvider, type Aba, type Nav } from './comum';
+import { Icone, Marca, NavCtx, ToastProvider, VoltarAoTopo, type Aba, type Nav } from './comum';
 import { AguardandoAprovacao, Login, NaoConfigurado, NovaSenha } from './Entrada';
 import { Avisos } from './telas/Avisos';
 import { Empresas } from './telas/Empresas';
@@ -26,7 +26,19 @@ function abasDo(eu: TPerfil): { aba: Aba; rotulo: string; curto: string }[] {
 function Casca({ eu }: { eu: TPerfil }) {
   const { dados } = useApp();
   const [nav, setNav] = useState<Nav>({ aba: 'inicio', tela: 'principal' });
-  const ir = useCallback((n: Partial<Nav>) => { setNav(atual => ({ ...atual, ...n, loja: n.loja })); window.scrollTo(0, 0); }, []);
+  // Ao abrir um pedido a lista fica montada (escondida) e guarda onde a pessoa estava; ao voltar, a rolagem é restaurada.
+  const posicao = useRef(0);
+  const telaAnterior = useRef(nav.tela);
+  const ir = useCallback((n: Partial<Nav>) => {
+    if (n.aba) posicao.current = 0; // trocar de aba começa do topo
+    else if (telaAnterior.current === 'principal' && n.tela && n.tela !== 'principal') posicao.current = window.scrollY;
+    setNav(atual => ({ ...atual, ...n, loja: n.aba ? n.loja : atual.loja }));
+    window.scrollTo(0, 0);
+  }, []);
+  useLayoutEffect(() => {
+    if (nav.tela === 'principal' && telaAnterior.current !== 'principal') window.scrollTo(0, posicao.current);
+    telaAnterior.current = nav.tela;
+  }, [nav.tela]);
   const abas = abasDo(eu);
   const pendentes = naoLidos(avisosPara(dados, eu), dados.lidos);
   // Menu lateral (computador) pode ficar recolhido, só com os ícones; a escolha fica salva neste aparelho.
@@ -42,10 +54,10 @@ function Casca({ eu }: { eu: TPerfil }) {
     return () => window.removeEventListener('popstate', voltar);
   }, [nav.tela, nav.pedidoId]);
 
-  let tela;
-  if (nav.tela === 'pedido' && nav.pedidoId) tela = <PedidoDetalhe eu={eu} pedidoId={nav.pedidoId} />;
-  else if (nav.tela === 'novo') tela = <NovoPedido eu={eu} />;
-  else if (nav.aba === 'pedidos') tela = <Pedidos key={nav.loja ?? 'todas'} eu={eu} />;
+  let sobre = null, tela;
+  if (nav.tela === 'pedido' && nav.pedidoId) sobre = <PedidoDetalhe key={nav.pedidoId} eu={eu} pedidoId={nav.pedidoId} />;
+  else if (nav.tela === 'novo') sobre = <NovoPedido eu={eu} />;
+  if (nav.aba === 'pedidos') tela = <Pedidos key={nav.loja ?? 'todas'} eu={eu} />;
   else if (nav.aba === 'avisos') tela = <Avisos eu={eu} />;
   else if (nav.aba === 'painel' && eu.papel === 'admin') tela = <Painel />;
   else if (nav.aba === 'empresas' && eu.papel === 'admin') tela = <Empresas />;
@@ -72,7 +84,8 @@ function Casca({ eu }: { eu: TPerfil }) {
             <Icone nome={recolhido ? 'expandir' : 'recolher'} tam={22} /><span className="aba-rotulo">Recolher menu</span>
           </button>
         </nav>
-        <main className="conteudo">{tela}</main>
+        <main className="conteudo"><div hidden={!!sobre}>{tela}</div>{sobre}</main>
+        <VoltarAoTopo />
         <nav className="abas" aria-label="Menu">{abas.map(a => botao(a, false))}</nav>
       </div>
     </NavCtx.Provider>

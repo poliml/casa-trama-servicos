@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { app, useApp } from '../data/sincronizacao';
 import { relativo } from '../domain/regras';
 import type { Foto } from '../domain/tipos';
@@ -33,6 +33,7 @@ const caminhos: Record<string, ReactNode> = {
   baixar: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5M12 15V3" /></>,
   recolher: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></>,
   expandir: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></>,
+  topo: <path d="m18 15-6-6-6 6" />,
   busca: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
 };
 export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string; tam?: number }) => (
@@ -128,3 +129,49 @@ export function PilulaSinc() {
 }
 
 export const Vazio = ({ children }: { children: ReactNode }) => <div className="cartao mudo">{children}</div>;
+
+// ---------- listas longas: mostram 20 por vez ----------
+export const POR_VEZ = 20;
+/**
+ * Mostra a lista aos poucos. Com `auto`, carrega os próximos sozinho quando a pessoa chega perto do fim
+ * (rolagem contínua); sem `auto` (listas com outras seções abaixo), só pelo botão "Ver mais".
+ * Muda `chave` (ex.: filtros) para voltar aos primeiros 20.
+ */
+export function Rolagem<T>({ itens, chave = '', auto = true, nome = ['item', 'itens'], children }: { itens: T[]; chave?: string; auto?: boolean; nome?: [string, string]; children: (visiveis: T[]) => ReactNode }) {
+  const [qtd, setQtd] = useState(POR_VEZ);
+  const [chaveAnterior, setChaveAnterior] = useState(chave);
+  if (chave !== chaveAnterior) { setChaveAnterior(chave); setQtd(POR_VEZ); }
+  const fim = useRef<HTMLDivElement>(null);
+  const total = itens.length, mostrando = Math.min(qtd, total), falta = total - mostrando;
+  useEffect(() => {
+    const el = fim.current;
+    if (!auto || !el || !falta || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setQtd(q => q + POR_VEZ); }, { rootMargin: '0px 0px 600px 0px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [auto, falta, mostrando]);
+  return (
+    <>
+      {children(itens.slice(0, mostrando))}
+      {total > POR_VEZ && (
+        <div className="rolagem-fim" ref={fim}>
+          <span className="pequeno mudo" aria-live="polite">{falta ? `Mostrando ${mostrando} de ${total} ${nome[1]}` : `${total === 1 ? 'O' : 'Todos os'} ${total} ${total === 1 ? nome[0] : nome[1]} na tela`}</span>
+          {falta > 0 && <button type="button" className="btn btn-secundario" onClick={() => setQtd(q => q + POR_VEZ)}>Ver mais {Math.min(POR_VEZ, falta)}</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Botão flutuante para voltar ao topo, aparece depois de rolar bastante. */
+export function VoltarAoTopo() {
+  const [ver, setVer] = useState(false);
+  useEffect(() => {
+    const olhar = () => setVer(window.scrollY > window.innerHeight * 1.5);
+    olhar();
+    window.addEventListener('scroll', olhar, { passive: true });
+    return () => window.removeEventListener('scroll', olhar);
+  }, []);
+  if (!ver) return null;
+  return <button type="button" className="ir-topo" aria-label="Voltar ao topo" title="Voltar ao topo" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icone nome="topo" tam={22} /></button>;
+}

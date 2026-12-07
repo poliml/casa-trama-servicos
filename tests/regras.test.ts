@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { avisosPara, naoLidos } from '../src/domain/avisos';
 import { csv, planilhaXlsx, relatorioPdf, tabelaPdf } from '../src/domain/exportar';
 import { indicadores } from '../src/domain/indicadores';
-import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, somaPrazo } from '../src/domain/regras';
+import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, somaPrazo , proximoNumeroInterno } from '../src/domain/regras';
 import { aplicar } from '../src/data/ops';
 import { dadosVazios, type Dados, type Evento, type Item, type Pedido, type Perfil } from '../src/domain/tipos';
 
@@ -119,5 +119,14 @@ describe('exportação com filtros', () => {
     expect(total).toBeGreaterThan(1);
     expect(p).toContain(`P\xe1gina ${total} de ${total}`);
     expect(p).toContain('Tapete — sala'); // 0x97 do WinAnsi
+  });
+});
+
+describe('nº de referência opcional', () => {
+  it('usa o primeiro nome do cliente e incrementa por nome na loja', () => {
+    expect(proximoNumeroInterno('Ana Souza', [])).toBe('ana-00001');
+    expect(proximoNumeroInterno('ana', ['4744', 'ana-00001', 'ANA-00009', 'bruno-00020'])).toBe('ana-00010');
+    expect(proximoNumeroInterno('  Júlia Prado ', ['julia-00002'])).toBe('julia-00003');
+    expect(proximoNumeroInterno('', [])).toBe('pedido-00001');
   });
 });

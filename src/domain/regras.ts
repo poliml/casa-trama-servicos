@@ -153,3 +153,14 @@ export const tituloItem = (dados: Dados, it: Item) => {
   return (s?.nome ?? 'Serviço') + (s?.categoria === 'tapete' && it.tipo ? ' ' + it.tipo.toLowerCase() : '');
 };
 export const nomeCurto = (dados: Dados, it: Item) => (it.lacre ? `Tapete #${it.lacre}` : tituloItem(dados, it));
+
+/**
+ * Número que o app dá a um pedido sem nº de referência (ex.: coleta pedida pelo WhatsApp):
+ * primeiro nome do cliente + sequência, como ana-00001, ana-00002. A sequência conta por nome dentro da loja.
+ */
+export function proximoNumeroInterno(cliente: string, numerosDaLoja: string[]): string {
+  const nome = (cliente.trim().split(/\s+/)[0] ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'pedido';
+  const re = new RegExp(`^${nome}-(\\d+)$`, 'i');
+  const max = Math.max(0, ...numerosDaLoja.map(n => re.exec(n)?.[1]).filter(Boolean).map(Number));
+  return `${nome}-${String(max + 1).padStart(5, '0')}`;
+}

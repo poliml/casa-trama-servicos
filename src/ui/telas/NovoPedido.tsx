@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { app, uid, useApp } from '../../data/sincronizacao';
-import { etapasDoItem, ofertasPara, prazoTexto } from '../../domain/regras';
+import { etapasDoItem, ofertasPara, prazoTexto, proximoNumeroInterno } from '../../domain/regras';
 import { TIPOS_TAPETE, type Evento, type Item, type Logistica, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, Icone, Janela, reduzirFoto, useNav, useToast } from '../comum';
 
@@ -100,8 +100,8 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
 
   const salvar = async () => {
     const er: Record<string, string> = {};
-    if (!/^\d{4,8}$/.test(f.numero)) er.numero = 'Informe o número do pedido (4 a 8 dígitos).';
-    else if (pedidosLoja.some(p => p.numero === f.numero)) er.numero = 'Já existe um pedido com esse número nesta loja.';
+    const ref = f.numero.trim();
+    if (ref && pedidosLoja.some(p => p.numero.toLowerCase() === ref.toLowerCase())) er.numero = 'Já existe um pedido com essa referência nesta loja.';
     if (!f.vendedor) er.vendedor = 'Escolha o vendedor.';
     if (!f.nome.trim()) er.nome = 'Informe o nome do cliente.';
     if (f.tel.replace(/\D/g, '').length < 10) er.tel = 'Telefone com DDD.';
@@ -109,7 +109,9 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
     if (!itens.length) er.itens = 'Adicione pelo menos um item.';
     if (Object.keys(er).length) return setErros(er);
     const agora = new Date().toISOString(), id = uid();
-    const pedido = { id, numero: f.numero, loja_id: f.loja, vendedor_id: f.vendedor, cliente_nome: f.nome.trim(), cliente_tel: f.tel.trim(), cliente_end: f.end.trim(), logistica: f.logistica, criado_em: agora };
+    // Sem referência (ex.: coleta pedida pelo WhatsApp), o app cria um: primeiro nome do cliente + sequência (ana-00001).
+    const numero = ref || proximoNumeroInterno(f.nome, pedidosLoja.map(p => p.numero));
+    const pedido = { id, numero, loja_id: f.loja, vendedor_id: f.vendedor, cliente_nome: f.nome.trim(), cliente_tel: f.tel.trim(), cliente_end: f.end.trim(), logistica: f.logistica, criado_em: agora };
     const its: Item[] = itens.map(r => ({ ...r.item, pedido_id: id, etapa: etapasDoItem(r.item, pedido)[0] }));
     const evs: Evento[] = its.map(i => ({ id: uid(), item_id: i.id, etapa: i.etapa, em: agora, por_nome: eu.nome, por_id: eu.id }));
     await app.executar({ tipo: 'pedido', pedido, itens: its, eventos: evs });
@@ -129,7 +131,7 @@ export function NovoPedido({ eu }: { eu: Perfil }) {
       <button className="btn btn-fantasma" onClick={() => ir({ tela: 'principal' })}><Icone nome="voltar" />Voltar</button>
       <div className="topo"><h1>Novo pedido</h1></div>
       <div className="formulario" style={{ maxWidth: 640 }}>
-        <Campo rotulo="Nº do pedido no sistema de vendas" erro={erros.numero}><input className="entrada lacre-entrada" style={{ width: 220 }} inputMode="numeric" maxLength={8} value={f.numero} onChange={e => muda('numero', e.target.value.replace(/\D/g, '').slice(0, 8))} /></Campo>
+        <Campo rotulo="Nº de referência (opcional)" ajuda="Número do sistema de vendas, se houver. Em branco, o app cria um com o nome do cliente (ex.: ana-00001)." erro={erros.numero}><input className="entrada lacre-entrada ref-entrada" maxLength={20} value={f.numero} onChange={e => muda('numero', e.target.value.slice(0, 20))} /></Campo>
         {admin && <Campo rotulo="Loja"><Chips rotulo="Loja" opcoes={dados.lojas.map(l => ({ v: l.id, t: l.curto }))} valor={f.loja} aoMudar={v => { setF(x => ({ ...x, loja: v, vendedor: '' })); }} /></Campo>}
         {eu.papel !== 'vend' && <Campo rotulo="Vendedor responsável" erro={erros.vendedor}>
           {vendedores.length ? <Chips rotulo="Vendedor" opcoes={vendedores.map(u => ({ v: u.id, t: u.nome }))} valor={f.vendedor} aoMudar={v => muda('vendedor', v)} /> : <span className="mudo pequeno">Nenhum vendedor ativo nesta loja.</span>}

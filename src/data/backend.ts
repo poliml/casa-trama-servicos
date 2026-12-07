@@ -47,6 +47,7 @@ function checa(r: { error: { message: string; code?: string } | null }) {
 }
 
 function traduzErroSenha(m: string) {
+  if (/sending .*email|smtp/i.test(m)) return 'Não conseguimos enviar o e-mail agora. Tente de novo mais tarde ou fale com o administrador.';
   if (/rate limit|security purposes|too many/i.test(m)) return 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.';
   if (/different from the old/i.test(m)) return 'A nova senha precisa ser diferente da atual.';
   if (/session|jwt|expired|missing/i.test(m)) return 'O link expirou. Peça um novo e-mail de recuperação.';

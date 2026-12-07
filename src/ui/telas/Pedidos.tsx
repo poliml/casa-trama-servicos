@@ -6,9 +6,22 @@ import { ETAPAS, type Perfil } from '../../domain/tipos';
 import { Chips, Icone, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { classeEtapa, completar, type ItemCompleto } from '../itens';
 
-type Filtro = 'andamento' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
+type Filtro = 'andamento' | 'retirada' | 'empresa' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
+type Chegada = 'todas' | 'motorista' | 'loja';
+const CHEGADA: Record<Chegada, string> = { todas: 'Todas', motorista: 'Coletado na casa', loja: 'Trazido pelo cliente' };
+/** Situação de cada item (o filtro vale item a item: um pedido aparece se algum item bater). */
+const naSituacao = (x: ItemCompleto, f: Filtro) => {
+  const e = x.item.etapa;
+  if (f === 'andamento') return !['entregue', 'cancelado'].includes(e);
+  if (f === 'retirada') return e === 'retirada';
+  if (f === 'empresa') return !x.item.interno && ['enviado', 'servico', 'pronto'].includes(e); // inclui os prontos lá esperando a loja buscar
+  if (f === 'prontos') return x.info.pronto;
+  if (f === 'atrasados') return x.info.atrasado;
+  if (f === 'entregues') return e === 'entregue';
+  return true;
+};
 type Periodo = 'tudo' | 'hoje' | '7d' | '30d' | 'mes' | 'outro';
-const SITUACAO: Record<Filtro, string> = { andamento: 'Em andamento', prontos: 'Prontos', atrasados: 'Atrasados', entregues: 'Entregues', todos: 'Todas' };
+const SITUACAO: Record<Filtro, string> = { andamento: 'Em andamento', retirada: 'Aguardando retirada', empresa: 'Na empresa terceirizada', prontos: 'Prontos', atrasados: 'Atrasados', entregues: 'Entregues', todos: 'Todas' };
 const PERIODOS: { v: Periodo; t: string }[] = [{ v: 'tudo', t: 'Tudo' }, { v: 'hoje', t: 'Hoje' }, { v: '7d', t: '7 dias' }, { v: '30d', t: '30 dias' }, { v: 'mes', t: 'Este mês' }, { v: 'outro', t: 'Escolher datas' }];
 const inicioDoDia = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
 
@@ -32,6 +45,11 @@ export function Pedidos({ eu }: { eu: Perfil }) {
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
+  const [chegada, setChegada] = useState<Chegada>('todas');
+  const [avancada, setAvancada] = useState(false);
+  const [bLacre, setBLacre] = useState('');
+  const [bCliente, setBCliente] = useState('');
+  const [bEmpresa, setBEmpresa] = useState('');
   const toast = useToast();
   const [ini, fim] = intervalo(periodo, de, ate);
   const noPeriodo = (criado: string) => { const t = new Date(criado).getTime(); return (!ini || t >= inicioDoDia(ini)) && (!fim || t <= fimDoDia(fim)); };
@@ -39,21 +57,27 @@ export function Pedidos({ eu }: { eu: Perfil }) {
   const visiveis = pedidosVisiveis(dados, eu);
   const itens = completar(dados, visiveis, eu);
   const busca = q.trim().toLowerCase();
+  const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); // ignora acentos
+  const fLacre = bLacre.replace(/\D/g, ''), fCliente = sem(bCliente);
+  const camposAtivos = avancada && !!(fLacre || fCliente || bEmpresa);
+  const empresas = [...new Set(itens.map(x => x.item.prestador).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const bate = (x: ItemCompleto) =>
+    naSituacao(x, filtro)
+    && (chegada === 'todas' || x.pedido.logistica === chegada)
+    && (!busca || sem(`${x.pedido.numero} ${x.pedido.cliente_nome} ${x.item.lacre} ${x.item.descricao} ${x.item.prestador}`).includes(sem(busca)))
+    && (!avancada || ((!fLacre || (x.item.lacre ?? '').includes(fLacre))
+      && (!fCliente || sem(x.pedido.cliente_nome).includes(fCliente))
+      && (!bEmpresa || x.item.prestador === bEmpresa)));
   const cartoes = visiveis
     .filter(p => !admin || loja === 'todas' || p.loja_id === loja)
     .filter(p => noPeriodo(p.criado_em))
     .map(p => {
-      const xs = itens.filter(x => x.pedido.id === p.id);
-      return {
-        p, xs,
-        concluido: xs.every(x => ['entregue', 'cancelado'].includes(x.item.etapa)),
-        atrasado: xs.some(x => x.info.atrasado),
-        pronto: xs.some(x => x.info.pronto),
-      };
+      const xs = itens.filter(x => x.pedido.id === p.id && bate(x)); // só os itens que batem com os filtros
+      return { p, xs, atrasado: xs.some(x => x.info.atrasado) };
     })
-    .filter(({ p, xs }) => !busca || [p.numero, p.cliente_nome, ...xs.map(x => `${x.item.lacre} ${x.item.descricao} ${x.item.prestador}`)].join(' ').toLowerCase().includes(busca))
-    .filter(c => filtro === 'todos' || (filtro === 'andamento' ? !c.concluido : filtro === 'prontos' ? c.pronto : filtro === 'atrasados' ? c.atrasado : c.concluido))
+    .filter(c => c.xs.length > 0)
     .sort((a, b) => b.p.criado_em.localeCompare(a.p.criado_em));
+  const limparBusca = () => { setBLacre(''); setBCliente(''); setBEmpresa(''); };
   const nome = (id: string) => dados.perfis.find(u => u.id === id)?.nome ?? '';
   const nomeLoja = (id: string) => dados.lojas.find(l => l.id === id)?.curto ?? '';
 
@@ -63,14 +87,18 @@ export function Pedidos({ eu }: { eu: Perfil }) {
   const descricaoFiltros = [
     `Pedidos feitos em ${textoPeriodo}`,
     `Situação: ${SITUACAO[filtro]}`,
+    chegada !== 'todas' ? CHEGADA[chegada] : '',
     admin ? `Loja: ${loja === 'todas' ? 'todas' : nomeLoja(loja)}` : nomeLoja(eu.loja_id ?? ''),
     busca ? `Busca: "${q.trim()}"` : '',
+    avancada && fLacre ? `Lacre: ${fLacre}` : '',
+    avancada && fCliente ? `Cliente: ${bCliente.trim()}` : '',
+    avancada && bEmpresa ? `Empresa: ${bEmpresa}` : '',
   ].filter(Boolean).join('  ·  ');
-  const colunas = ['Pedido', 'Data', 'Loja', 'Cliente', 'Vendedor', 'Item', 'Serviço', 'Lacre', 'Empresa', 'Situação', 'Prazo', 'Dias de atraso'];
+  const colunas = ['Pedido', 'Data', 'Loja', 'Cliente', 'Vendedor', 'Item', 'Serviço', 'Lacre', 'Empresa', 'Situação', 'Prazo', 'Dias de atraso', 'Como chegou'];
   const linhas = () => itensTela.map(x => [
     x.pedido.numero, fmtData(x.pedido.criado_em), nomeLoja(x.pedido.loja_id), x.pedido.cliente_nome, nome(x.pedido.vendedor_id),
     x.item.descricao, tituloItem(dados, x.item), x.item.lacre || '—', x.item.prestador || '—', ETAPAS[x.item.etapa],
-    x.info.prazo ? fmtData(x.info.prazo) : '—', x.info.atrasado ? x.info.diasAtraso : 0,
+    x.info.prazo ? fmtData(x.info.prazo) : '—', x.info.atrasado ? x.info.diasAtraso : 0, CHEGADA[x.pedido.logistica],
   ] as (string | number)[]);
   const conta = (f: (x: ItemCompleto) => boolean) => itensTela.filter(f).length;
   const arquivo = `pedidos-${ini ?? 'inicio'}-a-${fim ?? hojeISO()}`;
@@ -78,15 +106,16 @@ export function Pedidos({ eu }: { eu: Perfil }) {
     if (!itensTela.length) return toast('Nada para exportar com esses filtros');
     const ls = linhas();
     if (tipo === 'csv') baixar(csv([colunas, ...ls]), `${arquivo}.csv`, 'text/csv;charset=utf-8');
-    else if (tipo === 'xlsx') baixar(planilhaXlsx([colunas, ...ls], { aba: 'Pedidos', titulo: 'Relatório de pedidos · Casa Trama', subtitulo: `${descricaoFiltros}  ·  ${cartoes.length} pedido(s), ${ls.length} item(ns)  ·  emitido em ${fmtData(Date.now())}`, larguras: [9, 12, 10, 22, 14, 42, 34, 8, 22, 17, 12, 14] }), `${arquivo}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    else if (tipo === 'xlsx') baixar(planilhaXlsx([colunas, ...ls], { aba: 'Pedidos', titulo: 'Relatório de pedidos · Casa Trama', subtitulo: `${descricaoFiltros}  ·  ${cartoes.length} pedido(s), ${ls.length} item(ns)  ·  emitido em ${fmtData(Date.now())}`, larguras: [9, 12, 10, 22, 14, 42, 34, 8, 22, 20, 12, 14, 20] }), `${arquivo}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     else baixar(relatorioPdf({
       titulo: 'Relatório de pedidos',
       subtitulo: descricaoFiltros,
       resumo: [
         { rotulo: 'Pedidos', valor: cartoes.length },
         { rotulo: 'Itens', valor: ls.length },
-        { rotulo: 'Em andamento', valor: conta(x => !['entregue', 'cancelado'].includes(x.item.etapa)) },
-        { rotulo: 'Prontos para o cliente', valor: conta(x => x.info.pronto) },
+        { rotulo: 'Aguardando retirada', valor: conta(x => naSituacao(x, 'retirada')) },
+        { rotulo: 'Na terceirizada', valor: conta(x => naSituacao(x, 'empresa')) },
+        { rotulo: 'Prontos p/ o cliente', valor: conta(x => x.info.pronto) },
         { rotulo: 'Atrasados', valor: conta(x => x.info.atrasado), destaque: true },
         { rotulo: 'Entregues', valor: conta(x => x.item.etapa === 'entregue') },
       ],
@@ -112,8 +141,31 @@ export function Pedidos({ eu }: { eu: Perfil }) {
           <span style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }}><Icone nome="busca" tam={18} /></span>
           <input className="entrada" style={{ paddingLeft: 42 }} placeholder="Buscar pedido, cliente, lacre ou empresa" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar" />
         </div>
-        {admin && <Chips rotulo="Loja" opcoes={[{ v: 'todas', t: 'Todas' }, ...dados.lojas.map(l => ({ v: l.id, t: l.curto }))]} valor={loja} aoMudar={setLoja} />}
-        <Chips<Filtro> rotulo="Situação" opcoes={[{ v: 'andamento', t: 'Em andamento' }, { v: 'prontos', t: 'Prontos' }, { v: 'atrasados', t: 'Atrasados' }, { v: 'entregues', t: 'Entregues' }, { v: 'todos', t: 'Todos' }]} valor={filtro} aoMudar={setFiltro} />
+        <button type="button" className={`link-avancada${avancada ? ' aberta' : ''}`} aria-expanded={avancada} onClick={() => setAvancada(v => !v)}>
+          {avancada ? 'Fechar busca avançada' : 'Busca avançada: lacre, cliente e empresa'}{camposAtivos && !avancada ? ' (ativa)' : ''}
+        </button>
+        {avancada && <div className="cartao busca-avancada">
+          <div className="campos">
+            <label><span className="pequeno mudo">Nº do lacre</span><input className="entrada" inputMode="numeric" placeholder="Ex.: 3319" value={bLacre} onChange={e => setBLacre(e.target.value)} aria-label="Número do lacre" /></label>
+            <label><span className="pequeno mudo">Cliente</span><input className="entrada" placeholder="Nome do cliente" value={bCliente} onChange={e => setBCliente(e.target.value)} aria-label="Nome do cliente" /></label>
+            <label className="largo"><span className="pequeno mudo">Empresa terceirizada</span>
+              <select className="entrada" value={bEmpresa} onChange={e => setBEmpresa(e.target.value)} aria-label="Empresa terceirizada">
+                <option value="">Todas as empresas</option>
+                {empresas.map(e => <option key={e} value={e}>{e}</option>)}
+              </select>
+            </label>
+          </div>
+          {camposAtivos && <button type="button" className="link-avancada" onClick={limparBusca}>Limpar campos</button>}
+        </div>}
+        {admin && <div className="periodo"><span className="pequeno mudo">Loja</span><Chips rotulo="Loja" opcoes={[{ v: 'todas', t: 'Todas' }, ...dados.lojas.map(l => ({ v: l.id, t: l.curto }))]} valor={loja} aoMudar={setLoja} /></div>}
+        <div className="periodo">
+          <span className="pequeno mudo">Situação</span>
+          <Chips<Filtro> rotulo="Situação" opcoes={[{ v: 'andamento', t: 'Em andamento' }, { v: 'retirada', t: 'Aguardando retirada' }, { v: 'empresa', t: 'Na empresa terceirizada' }, { v: 'prontos', t: 'Prontos' }, { v: 'atrasados', t: 'Atrasados' }, { v: 'entregues', t: 'Entregues' }, { v: 'todos', t: 'Todos' }]} valor={filtro} aoMudar={setFiltro} />
+        </div>
+        <div className="periodo">
+          <span className="pequeno mudo">Como chegou</span>
+          <Chips<Chegada> rotulo="Como chegou" opcoes={[{ v: 'todas', t: 'Todos' }, { v: 'motorista', t: 'Coletado na casa' }, { v: 'loja', t: 'Trazido pelo cliente' }]} valor={chegada} aoMudar={setChegada} />
+        </div>
         <div className="periodo">
           <span className="pequeno mudo">Data do pedido</span>
           <Chips<Periodo> rotulo="Período" opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} />

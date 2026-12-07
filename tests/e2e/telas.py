@@ -20,8 +20,8 @@ srv = socketserver.TCPServer(('127.0.0.1', PORTA), Handler); threading.Thread(ta
 URL = f'http://127.0.0.1:{PORTA}/'
 erros = []
 
-def foto_jpg():
-    b = io.BytesIO(); Image.new('RGB', (640, 480), (190, 120, 80)).save(b, 'JPEG'); return b.getvalue()
+def foto_jpg(cor=(190, 120, 80), tam=(640, 480)):
+    b = io.BytesIO(); Image.new('RGB', tam, cor).save(b, 'JPEG'); return b.getvalue()
 
 def nova_pagina(b, largura=430):
     ctx = b.new_context(viewport={'width': largura, 'height': 900}, accept_downloads=True, service_workers='block')
@@ -84,7 +84,11 @@ with sync_playwright() as p:
         pg.locator('.grade > button.cartao').first.click()
     botao = pg.locator('.cartao .btn-primario').first
     rotulo = botao.inner_text(); botao.click()
-    expect(pg.locator('.pilula')).to_contain_text('Offline · 1 pendente')
+    if rotulo == 'Marcar recebido na loja':   # a volta da lavagem pede foto e a situação
+        pg.locator('.janela input[type=file]').set_input_files({'name': 'f.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg()})
+        pg.get_by_role('button', name='Recebido OK').click(); pg.get_by_role('button', name='Confirmar recebimento').click()
+    expect(pg.locator('.pilula')).to_contain_text('Offline ·')
+    expect(pg.locator('.pilula')).to_contain_text('pendente')
     pg.screenshot(path=f'{SHOTS}/offline.png')
     pg.evaluate('window.__offline = false'); ctx.set_offline(False)
     pg.evaluate("window.dispatchEvent(new Event('online'))")
@@ -180,6 +184,51 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Lembrei a senha · Entrar').click()
     expect(pg.get_by_role('heading', name='Bom te ver de volta')).to_be_visible()
     print('6 recuperação de senha ok')
+    ctx.close()
+
+    # 7. funcionário recebe da lavagem com problema e gera o PDF com fotos antes e depois
+    ctx, pg = nova_pagina(b)
+    entrar(pg, 'joao')
+    # um item em serviço numa empresa externa, num pedido da loja dele
+    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor'));
+      const it = s.itens.find(i => i.etapa === 'servico' && !i.interno && s.pedidos.find(p => p.id === i.pedido_id).loja_id === 'centro');
+      return s.pedidos.find(p => p.id === it.pedido_id).numero; }""")
+    pg.locator('.abas').get_by_role('button', name='Pedidos').click()
+    pg.get_by_label('Buscar').fill(num)
+    pg.locator('.grade > button.cartao').first.click()
+    pg.get_by_role('button', name='Marcar como pronto').first.click()
+    art = pg.locator('article', has=pg.get_by_role('button', name='Marcar recebido na loja')).first
+    expect(art.get_by_text('Tiradas quando o item voltar da empresa.')).to_be_visible()
+    art.locator('input[type=file]').set_input_files({'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg((214, 196, 160), (900, 600))})
+    expect(art.locator('img.foto')).to_have_count(1)
+    art.get_by_role('button', name='Marcar recebido na loja').click()
+    jan = pg.get_by_role('dialog', name='Receber da lavagem')
+    jan.get_by_role('button', name='Confirmar recebimento').click()
+    expect(jan.get_by_text('Tire pelo menos uma foto do item na volta.')).to_be_visible()
+    jan.locator('input[type=file]').set_input_files({'name': 'd.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg((150, 110, 90), (600, 900))})
+    expect(jan.locator('img.foto:not(.p)')).to_have_count(1)
+    jan.get_by_role('button', name='Recebido com problema').click()
+    jan.get_by_role('button', name='Confirmar recebimento').click()
+    expect(jan.get_by_text('Marque o que aconteceu.')).to_be_visible()
+    jan.get_by_role('button', name='Mancha', exact=True).click(); jan.get_by_role('button', name='Desbotou', exact=True).click()
+    jan.get_by_label('Observação do problema').fill('Mancha escura de uns 10 cm no canto esquerdo, que não existia no envio. Cor desbotada na borda.')
+    pg.screenshot(path=f'{SHOTS}/7-receber-com-problema.png')
+    jan.get_by_role('button', name='Confirmar recebimento').click()
+    expect(jan).to_have_count(0)
+    art = pg.locator('article', has=pg.get_by_text('Problema na lavagem', exact=True)).first
+    expect(art.get_by_text('Mancha · Desbotou')).to_be_visible()
+    expect(art.locator('img.foto')).to_have_count(2)
+    art.scroll_into_view_if_needed()
+    pg.screenshot(path=f'{SHOTS}/8-pedido-com-problema.png', full_page=True); sem_transbordo(pg, 'pedido com problema')
+    with pg.expect_download() as d: art.get_by_role('button', name='PDF para a empresa').click()
+    d.value.save_as(f'{SHOTS}/ocorrencia-exemplo.pdf')
+    pdf = open(f'{SHOTS}/ocorrencia-exemplo.pdf', 'rb').read()
+    assert pdf.startswith(b'%PDF') and pdf.count(b'/DCTDecode') == 2, 'PDF sem as duas fotos'
+    # problema notado depois: item recebido ganha o botão
+    art.get_by_role('button', name='Registrar outro problema').click()
+    jan = pg.get_by_role('dialog', name='Registrar problema na lavagem')
+    expect(jan).to_be_visible(); pg.keyboard.press('Escape')
+    print('7 volta da lavagem ok')
     ctx.close()
     b.close()
 

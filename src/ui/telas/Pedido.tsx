@@ -4,6 +4,7 @@ import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFoll
 import { ETAPAS, MOTIVOS, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, FotoItem, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { BotaoFoto, classeEtapa, completar, useAcoes, type ItemCompleto } from '../itens';
+import { CartaoOcorrencia, fotosDo, JanelaProblema, ocorrenciasDo, TagProblema } from '../retorno';
 
 function JanelaFollowup({ x, eu, aoFechar }: { x: ItemCompleto; eu: Perfil; aoFechar: () => void }) {
   const toast = useToast();
@@ -44,6 +45,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
   const toast = useToast();
   const { avancar, registrar, janela } = useAcoes();
   const [followup, setFollowup] = useState<ItemCompleto | null>(null);
+  const [problema, setProblema] = useState<ItemCompleto | null>(null);
   const p = dados.pedidos.find(x => x.id === pedidoId);
   if (!p) return <><button className="btn btn-fantasma" onClick={() => ir({ tela: 'principal' })}><Icone nome="voltar" />Voltar</button><Vazio>Pedido não encontrado.</Vazio></>;
   const itens = completar(dados, [p], eu);
@@ -72,7 +74,10 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
         <h2>Itens <span className="contador">{itens.length}</span></h2>
         <div className="lista">
           {itens.map(x => {
-            const fotos = dados.fotos.filter(f => f.item_id === x.item.id);
+            const antes = fotosDo(dados, x.item.id, 'antes'), depois = fotosDo(dados, x.item.id, 'depois');
+            const ocs = ocorrenciasDo(dados, x.item.id);
+            const voltou = !x.item.interno && ['recebido', 'entregue'].includes(x.item.etapa);
+            const podeProblema = voltou && eu.status === 'ativo' && (eu.papel === 'admin' || (eu.papel !== 'mot' && eu.loja_id === p.loja_id));
             const hist = dados.eventos.filter(e => e.item_id === x.item.id).sort((a, b) => a.em.localeCompare(b.em));
             const fus = dados.followups.filter(f => f.item_id === x.item.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
             const cancelado = x.item.etapa === 'cancelado';
@@ -81,6 +86,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                 <div className="linha entre">
                   <div className="quebra"><h3>{x.item.lacre && <span className="lacre"><small>#</small>{x.item.lacre} </span>}{tituloItem(dados, x.item)}</h3></div>
                   <div className="linha" style={{ gap: 6 }}>
+                    {ocs.length > 0 && <TagProblema />}
                     {x.info.atrasado && <span className="tag forte">Atrasado {x.info.diasAtraso} {x.info.diasAtraso > 1 ? 'dias' : 'dia'}</span>}
                     <span className={classeEtapa(x.item.etapa)}>{ETAPAS[x.item.etapa]}</span>
                   </div>
@@ -94,16 +100,44 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                     {x.info.novoPrazo && <span style={{ color: 'var(--accent-700)', fontWeight: 700 }}>Prorrogado para {fmtDia(x.info.novoPrazo)}{x.info.novoPrazoVencido ? ' · já venceu' : ''}</span>}
                   </div>
                 </div>
-                <div className="linha">
-                  {fotos.map(f => <FotoItem key={f.id} foto={f} />)}
-                  {!cancelado && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
-                </div>
+                {x.item.interno ? (
+                  <div className="linha">
+                    {antes.map(f => <FotoItem key={f.id} foto={f} />)}
+                    {!cancelado && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
+                  </div>
+                ) : (
+                  <div className="duas">
+                    <div className="lista" style={{ gap: 6 }}>
+                      <span className="rotulo">Antes da lavagem</span>
+                      <div className="linha">
+                        {antes.map(f => <FotoItem key={f.id} foto={f} />)}
+                        {!cancelado && !voltou && <BotaoFoto item={x.item} aoAdicionar={() => toast('Foto adicionada')} />}
+                        {!antes.length && voltou && <span className="pequeno mudo">Sem fotos.</span>}
+                      </div>
+                    </div>
+                    <div className="lista" style={{ gap: 6 }}>
+                      <span className="rotulo">Depois da lavagem</span>
+                      <div className="linha">
+                        {depois.map(f => <FotoItem key={f.id} foto={f} />)}
+                        {voltou && !cancelado && <BotaoFoto item={x.item} momento="depois" aoAdicionar={() => toast('Foto adicionada')} />}
+                        {!voltou && !depois.length && <span className="pequeno mudo">Tiradas quando o item voltar da empresa.</span>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {ocs.length > 0 && (
+                  <div className="lista">
+                    <div className="rotulo">Problema na volta da lavagem</div>
+                    {ocs.map(o => <CartaoOcorrencia key={o.id} x={x} oc={o} />)}
+                  </div>
+                )}
                 {!cancelado && <div className="passos" aria-hidden="true">{x.info.etapas.map((e, i) => <div key={e} className={i < x.info.indice ? 'feito' : i === x.info.indice ? 'atual' : ''} />)}</div>}
                 <div className="pequeno mudo">{cancelado ? 'Item cancelado' : x.info.proxima ? `Etapa ${x.info.indice + 1} de ${x.info.etapas.length} · próximo: ${ETAPAS[x.info.proxima]}` : 'Concluído'}</div>
                 <div className="linha">
                   {x.info.pode && <button className="btn btn-primario" onClick={() => avancar(x)}>{x.info.acao}</button>}
                   {!x.info.pode && x.info.aguardando && <span className="pequeno mudo">{x.info.aguardando}</span>}
                   {podeFollowup(p, x.info, eu) && <button className="btn btn-secundario" onClick={() => setFollowup(x)}>Registrar follow-up</button>}
+                  {podeProblema && <button className="btn btn-secundario" onClick={() => setProblema(x)}>{ocs.length ? 'Registrar outro problema' : 'Registrar problema'}</button>}
                   {podeCancelar(x.item, p, eu) && <button className="btn btn-fantasma" onClick={() => { if (window.confirm('Cancelar este item?')) { registrar(x, 'cancelado'); } }}>Cancelar item</button>}
                 </div>
 
@@ -132,6 +166,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
         </div>
       </section>
       {followup && <JanelaFollowup x={followup} eu={eu} aoFechar={() => setFollowup(null)} />}
+      {problema && <JanelaProblema x={problema} aoFechar={() => setProblema(null)} />}
       {janela}
     </>
   );

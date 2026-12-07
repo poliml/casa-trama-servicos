@@ -26,6 +26,8 @@ export interface Estado {
   sincronizando: boolean;
   ultimaSinc: number | null;
   erroSinc: string | null;
+  /** A pessoa abriu o link de recuperação e ainda vai escolher a nova senha. */
+  recuperando: boolean;
 }
 
 export const uid = () => crypto.randomUUID();
@@ -39,6 +41,7 @@ class Sincronizador {
   estado: Estado = {
     carregado: false, sessao: null, perfil: null, dados: dadosVazios(), fila: [], falhas: [],
     online: typeof navigator === 'undefined' ? true : navigator.onLine, sincronizando: false, ultimaSinc: null, erroSinc: null,
+    recuperando: this.backend.abriuLinkDeRecuperacao(),
   };
 
   assinar = (cb: () => void) => { this.ouvintes.add(cb); return () => { this.ouvintes.delete(cb); }; };
@@ -49,6 +52,7 @@ class Sincronizador {
     window.addEventListener('online', () => { this.mudar({ online: true }); void this.sincronizar(); });
     window.addEventListener('offline', () => this.mudar({ online: false }));
     setInterval(() => { if (navigator.onLine && this.estado.sessao) void this.sincronizar(); }, 60_000);
+    this.backend.aoRecuperarSenha(() => this.mudar({ recuperando: true }));
     this.backend.aoMudarSessao(s => {
       if (s?.userId !== this.estado.sessao?.userId) void this.trocarSessao(s);
     });
@@ -61,7 +65,7 @@ class Sincronizador {
     this.desligarTempoReal?.(); this.desligarTempoReal = null;
     if (!sessao) {
       this.base = dadosVazios();
-      return this.mudar({ carregado: true, sessao: null, perfil: null, dados: dadosVazios(), fila: [], falhas: [], ultimaSinc: null, erroSinc: null });
+      return this.mudar({ carregado: true, sessao: null, perfil: null, dados: dadosVazios(), fila: [], falhas: [], ultimaSinc: null, erroSinc: null, recuperando: false });
     }
     const k = this.chaves(sessao.userId);
     const snap = await armazem.ler<{ base: Dados; ultimaSinc: number }>(k.snap);
@@ -161,7 +165,16 @@ class Sincronizador {
     await armazem.gravar(this.chaves(s.userId).falhas, []);
   }
 
+  /** Grava a nova senha de quem abriu o link do e-mail e segue para o app. */
+  async definirNovaSenha(senha: string) {
+    await this.backend.novaSenha(senha);
+    this.mudar({ recuperando: false });
+    // tira da barra de endereço o que sobrou do link (ex.: ?type=recovery)
+    if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+  }
+
   async sair() {
+    this.mudar({ recuperando: false });
     const s = this.estado.sessao;
     if (s) {
       // apaga os dados deste aparelho (a fila já foi conferida pela tela)

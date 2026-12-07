@@ -17,6 +17,15 @@ export interface Backend {
   aoMudarSessao(cb: (s: Sessao | null) => void): () => void;
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(email: string, senha: string, dados: { nome: string; papel: Papel; loja_id: string }): Promise<void>;
+  /** Manda por e-mail o link para criar uma nova senha. */
+  pedirRecuperacao(email: string): Promise<void>;
+  /** Define a nova senha de quem abriu o link do e-mail. */
+  novaSenha(senha: string): Promise<void>;
+  /** True se o app foi aberto pelo link de recuperação (antes de qualquer evento). */
+  abriuLinkDeRecuperacao(): boolean;
+  /** Link de recuperação que não funcionou (vencido ou já usado). */
+  linkInvalido(): boolean;
+  aoRecuperarSenha(cb: () => void): () => void;
   sair(): Promise<void>;
   lojasPublicas(): Promise<Loja[]>;
   meuPerfil(userId: string): Promise<Perfil | null>;
@@ -40,7 +49,18 @@ function checa(r: { error: { message: string; code?: string } | null }) {
   throw new ErroEnvio('recusado', r.error.message);
 }
 
-function criarSupabase(sb: SupabaseClient): Backend {
+/** Lê o que o link do e-mail trouxe, antes de o supabase-js limpar o endereço. */
+function lerLinkDoEmail() {
+  if (typeof location === 'undefined') return { recuperacao: false, invalido: false };
+  const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const q = new URLSearchParams(location.search);
+  return {
+    recuperacao: p.get('type') === 'recovery' || q.get('type') === 'recovery',
+    invalido: !!(p.get('error_code') || p.get('error') || q.get('error_code')),
+  };
+}
+
+function criarSupabase(sb: SupabaseClient, link: { recuperacao: boolean; invalido: boolean }): Backend {
   const tudo = async <T,>(tabela: string): Promise<T[]> => {
     const out: T[] = [];
     for (let de = 0; ; de += 1000) {
@@ -68,6 +88,28 @@ function criarSupabase(sb: SupabaseClient): Backend {
     async cadastrar(email, senha, dados) {
       const { error } = await sb.auth.signUp({ email, password: senha, options: { data: dados } });
       if (error) throw new Error(/registered|exists/i.test(error.message) ? 'Já existe um cadastro com este e-mail.' : error.message);
+    },
+    async pedirRecuperacao(email) {
+      // o Supabase responde igual quando o e-mail não existe, então isto não revela quem tem cadastro
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+      if (!error) return;
+      if (ehRede(error)) throw new Error('Sem internet. Para recuperar a senha é preciso estar conectado.');
+      if (/rate limit|only request this once|after \d+ seconds/i.test(error.message)) throw new Error('Muitos pedidos seguidos. Espere alguns minutos e tente de novo.');
+      throw new Error(error.message);
+    },
+    async novaSenha(senha) {
+      const { error } = await sb.auth.updateUser({ password: senha });
+      if (!error) return;
+      if (/different from the old/i.test(error.message)) throw new Error('Escolha uma senha diferente da anterior.');
+      if (/at least|weak|characters/i.test(error.message)) throw new Error('Essa senha é fraca demais. Use pelo menos 8 caracteres.');
+      if (ehRede(error)) throw new Error('Sem internet. Tente de novo quando a conexão voltar.');
+      throw new Error(error.message);
+    },
+    abriuLinkDeRecuperacao: () => link.recuperacao,
+    linkInvalido: () => link.invalido,
+    aoRecuperarSenha(cb) {
+      const { data } = sb.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') cb(); });
+      return () => data.subscription.unsubscribe();
     },
     async sair() { await sb.auth.signOut(); },
     async lojasPublicas() {
@@ -143,6 +185,7 @@ function criarSupabase(sb: SupabaseClient): Backend {
 const naoConfigurado: Backend = {
   configurado: false,
   sessao: async () => null, aoMudarSessao: () => () => {}, entrar: async () => {}, cadastrar: async () => {}, sair: async () => {},
+  pedirRecuperacao: async () => {}, novaSenha: async () => {}, abriuLinkDeRecuperacao: () => false, linkInvalido: () => false, aoRecuperarSenha: () => () => {},
   lojasPublicas: async () => [], meuPerfil: async () => null,
   baixarTudo: async () => { throw new Error('Supabase não configurado'); },
   enviar: async () => { throw new ErroEnvio('rede', 'Supabase não configurado'); },
@@ -152,5 +195,6 @@ const naoConfigurado: Backend = {
 
 export function criarBackend(): Backend {
   if (!url || !chave) return naoConfigurado;
-  return criarSupabase(createClient(url, chave, { auth: { persistSession: true, autoRefreshToken: true } }));
+  const link = lerLinkDoEmail(); // antes do createClient, que limpa o endereço ao processar o link
+  return criarSupabase(createClient(url, chave, { auth: { persistSession: true, autoRefreshToken: true } }), link);
 }

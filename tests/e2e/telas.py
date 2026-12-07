@@ -141,6 +141,56 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{SHOTS}/cadastro-pendente.png')
     print('5 motorista e cadastro ok')
     ctx.close()
+
+    # 6. esqueci a senha: pedir o link, abrir o link, criar a nova senha e entrar com ela
+    ctx, pg = nova_pagina(b)
+    pg.goto(URL); pg.wait_for_selector('input[type=email]')
+    pg.get_by_role('button', name='Esqueci minha senha').click()
+    expect(pg.get_by_role('heading', name='Esqueceu a senha?')).to_be_visible()
+    assert pg.locator('input[type=password]').count() == 0, 'o pedido de recuperação não deve pedir senha'
+    pg.fill('input[type=email]', 'isso-nao-e-email'); pg.get_by_role('button', name='Enviar link').click()
+    expect(pg.get_by_text('Informe um e-mail válido.')).to_be_visible()
+    # e-mail sem cadastro: a tela responde igual (não revela quem tem conta) e nenhum e-mail sai
+    pg.fill('input[type=email]', 'ninguem@casatrama.example.com'); pg.get_by_role('button', name='Enviar link').click()
+    expect(pg.get_by_role('heading', name='Confira seu e-mail')).to_be_visible()
+    assert pg.evaluate('window.__emailsDeRecuperacao') == []
+    pg.get_by_role('button', name='Errei o e-mail · Corrigir').click()
+    pg.fill('input[type=email]', 'ana@casatrama.example.com'); pg.get_by_role('button', name='Enviar link').click()
+    expect(pg.get_by_role('heading', name='Confira seu e-mail')).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/recuperar-enviado.png')
+    assert pg.evaluate('window.__emailsDeRecuperacao') == ['ana@casatrama.example.com']
+    # a pessoa clica no link do e-mail: cai na tela de nova senha, sem entrar no app antes
+    pg.evaluate("window.__abrirLinkDeRecuperacao('ana@casatrama.example.com')")
+    expect(pg.get_by_role('heading', name='Crie uma nova senha')).to_be_visible()
+    assert pg.locator('main.conteudo').count() == 0
+    pg.screenshot(path=f'{SHOTS}/recuperar-nova-senha.png'); sem_transbordo(pg, 'nova senha')
+    senhas = pg.locator('input[type=password]')
+    senhas.nth(0).fill('curta'); senhas.nth(1).fill('curta'); pg.get_by_role('button', name='Salvar nova senha').click()
+    expect(pg.get_by_text('A senha precisa de pelo menos 8 caracteres.')).to_be_visible()
+    senhas.nth(0).fill('nova-senha-2'); senhas.nth(1).fill('outra-coisa-9'); pg.get_by_role('button', name='Salvar nova senha').click()
+    expect(pg.get_by_text('As senhas não conferem.')).to_be_visible()
+    senhas.nth(0).fill('senha-de-teste-e2e'); senhas.nth(1).fill('senha-de-teste-e2e'); pg.get_by_role('button', name='Salvar nova senha').click()
+    expect(pg.get_by_text('Escolha uma senha diferente da anterior.')).to_be_visible()
+    senhas.nth(0).fill('nova-senha-2'); senhas.nth(1).fill('nova-senha-2'); pg.get_by_role('button', name='Salvar nova senha').click()
+    pg.wait_for_selector('main.conteudo')
+    expect(pg.get_by_text('Senha alterada')).to_be_visible()
+    # a senha antiga deixa de valer e a nova funciona
+    pg.locator('.abas').get_by_role('button', name='Perfil').click(); pg.get_by_role('button', name='Sair').click()
+    pg.wait_for_selector('input[type=email]')
+    pg.fill('input[type=email]', 'ana@casatrama.example.com'); pg.fill('input[type=password]', 'senha-de-teste-e2e')
+    pg.get_by_role('button', name='Entrar', exact=True).click()
+    expect(pg.get_by_text('E-mail ou senha incorretos.')).to_be_visible()
+    pg.fill('input[type=password]', 'nova-senha-2'); pg.get_by_role('button', name='Entrar', exact=True).click()
+    pg.wait_for_selector('main.conteudo')
+    ctx.close()
+    # link vencido ou já usado: o app explica e já oferece pedir outro
+    ctx, pg = nova_pagina(b)
+    pg.goto(URL + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired')
+    expect(pg.get_by_role('heading', name='Esqueceu a senha?')).to_be_visible()
+    expect(pg.get_by_text('Esse link venceu ou já foi usado.')).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/recuperar-link-vencido.png')
+    print('6 recuperação de senha ok')
+    ctx.close()
     b.close()
 
 srv.shutdown()

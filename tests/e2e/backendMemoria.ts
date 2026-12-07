@@ -9,7 +9,7 @@ import { gerarDados } from '../../scripts/dados-ficticios.mjs';
 export { ErroEnvio };
 
 const SENHA = 'senha-de-teste-e2e';
-const w = window as unknown as { __offline?: boolean; __servidor?: Dados };
+const w = window as unknown as { __offline?: boolean; __servidor?: Dados; __emailsDeRecuperacao?: string[]; __abrirLinkDeRecuperacao?: (email: string) => void };
 
 function montar(): Dados {
   const g = gerarDados(Date.now());
@@ -33,6 +33,10 @@ const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-
 const salvar = () => { localStorage.setItem(KEY, JSON.stringify(servidor)); localStorage.setItem(KEY + '-lidos', JSON.stringify(lidos)); w.__servidor = servidor; };
 const fotos = new Map<string, Blob>();
 const ouvintes = new Set<(s: Sessao | null) => void>();
+// Recuperação de senha: o "e-mail" vai para w.__emailsDeRecuperacao e o teste "clica no link" com w.__abrirLinkDeRecuperacao.
+const senhas: Record<string, string> = JSON.parse(localStorage.getItem(KEY + '-senhas') ?? '{}');
+const ouvintesRecuperacao = new Set<() => void>();
+w.__emailsDeRecuperacao = [];
 let sessao: Sessao | null = JSON.parse(sessionStorage.getItem('e2e-sessao') ?? 'null');
 const rede = () => { if (w.__offline) throw new ErroEnvio('rede', 'Failed to fetch'); };
 const espera = () => new Promise(r => setTimeout(r, 40));
@@ -45,7 +49,7 @@ export function criarBackend(): Backend {
     async entrar(email, senha) {
       rede(); await espera();
       const p = servidor.perfis.find(x => x.email === email.toLowerCase());
-      if (!p || senha !== SENHA) throw new Error('E-mail ou senha incorretos.');
+      if (!p || senha !== (senhas[p.email] ?? SENHA)) throw new Error('E-mail ou senha incorretos.');
       sessao = { userId: p.id, email: p.email }; sessionStorage.setItem('e2e-sessao', JSON.stringify(sessao)); ouvintes.forEach(cb => cb(sessao));
     },
     async cadastrar(email, _senha, d) {
@@ -55,6 +59,22 @@ export function criarBackend(): Backend {
       servidor.perfis.push(p); salvar();
       sessao = { userId: p.id, email }; sessionStorage.setItem('e2e-sessao', JSON.stringify(sessao)); ouvintes.forEach(cb => cb(sessao));
     },
+    async pedirRecuperacao(email) {
+      rede(); await espera();
+      // como no Supabase: responde igual exista ou não o cadastro, mas só manda e-mail se existir
+      if (servidor.perfis.some(x => x.email === email.toLowerCase())) w.__emailsDeRecuperacao!.push(email.toLowerCase());
+    },
+    async novaSenha(senha) {
+      rede(); await espera();
+      const p = servidor.perfis.find(x => x.id === sessao?.userId);
+      if (!p) throw new Error('Auth session missing!');
+      if (senha === (senhas[p.email] ?? SENHA)) throw new Error('Escolha uma senha diferente da anterior.');
+      senhas[p.email] = senha; localStorage.setItem(KEY + '-senhas', JSON.stringify(senhas));
+      sessionStorage.removeItem('e2e-recuperando');
+    },
+    abriuLinkDeRecuperacao: () => sessionStorage.getItem('e2e-recuperando') === '1',
+    linkInvalido: () => location.hash.includes('error_code'),
+    aoRecuperarSenha(cb) { ouvintesRecuperacao.add(cb); return () => ouvintesRecuperacao.delete(cb); },
     async sair() { sessao = null; sessionStorage.removeItem('e2e-sessao'); ouvintes.forEach(cb => cb(null)); },
     async lojasPublicas() { rede(); return servidor.lojas; },
     async meuPerfil(id) { rede(); return servidor.perfis.find(p => p.id === id) ?? null; },
@@ -85,3 +105,12 @@ export function criarBackend(): Backend {
     aoMudarDados() { return () => {}; },
   };
 }
+
+// Simula quem clica no link do e-mail: abre uma sessão de recuperação para essa pessoa.
+w.__abrirLinkDeRecuperacao = (email: string) => {
+  const p = servidor.perfis.find(x => x.email === email.toLowerCase());
+  if (!p) return;
+  sessao = { userId: p.id, email: p.email };
+  sessionStorage.setItem('e2e-sessao', JSON.stringify(sessao)); sessionStorage.setItem('e2e-recuperando', '1');
+  ouvintesRecuperacao.forEach(cb => cb()); ouvintes.forEach(cb => cb(sessao));
+};

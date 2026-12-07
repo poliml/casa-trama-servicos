@@ -34,6 +34,13 @@ const salvar = () => { localStorage.setItem(KEY, JSON.stringify(servidor)); loca
 const fotos = new Map<string, Blob>();
 const ouvintes = new Set<(s: Sessao | null) => void>();
 let sessao: Sessao | null = JSON.parse(sessionStorage.getItem('e2e-sessao') ?? 'null');
+// Simula abrir o link do e-mail de recuperação: /nova-senha abre a sessão de quem pediu.
+const doLink = location.pathname === '/nova-senha' ? localStorage.getItem('e2e-ultimo-link') : null;
+if (doLink) {
+  const p = servidor.perfis.find(x => x.id === doLink);
+  if (p) { sessao = { userId: p.id, email: p.email }; sessionStorage.setItem('e2e-sessao', JSON.stringify(sessao)); }
+  localStorage.removeItem('e2e-ultimo-link');
+}
 const rede = () => { if (w.__offline) throw new ErroEnvio('rede', 'Failed to fetch'); };
 const espera = () => new Promise(r => setTimeout(r, 40));
 
@@ -56,6 +63,17 @@ export function criarBackend(): Backend {
       sessao = { userId: p.id, email }; sessionStorage.setItem('e2e-sessao', JSON.stringify(sessao)); ouvintes.forEach(cb => cb(sessao));
     },
     async sair() { sessao = null; sessionStorage.removeItem('e2e-sessao'); ouvintes.forEach(cb => cb(null)); },
+    async pedirNovaSenha(email) {
+      rede(); await espera();
+      const p = servidor.perfis.find(x => x.email === email.toLowerCase());
+      if (p) { localStorage.setItem('e2e-ultimo-link', p.id); }
+    },
+    async definirNovaSenha(senha) {
+      rede(); await espera();
+      if (!sessao) throw new Error('O link expirou. Peça um novo e-mail de recuperação.');
+      if (senha === SENHA) throw new Error('A nova senha precisa ser diferente da atual.');
+    },
+    aoRecuperarSenha() { return () => {}; },
     async lojasPublicas() { rede(); return servidor.lojas; },
     async meuPerfil(id) { rede(); return servidor.perfis.find(p => p.id === id) ?? null; },
     async baixarTudo(userId) {

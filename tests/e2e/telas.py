@@ -7,8 +7,14 @@ from playwright.sync_api import sync_playwright, expect
 PORTA = 4183
 DIST = 'dist-e2e'
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else 'test-results'
-Handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=DIST)
-Handler.log_message = lambda *a: None
+class SPA(http.server.SimpleHTTPRequestHandler):
+    # igual ao Netlify: rota desconhecida abre o index.html
+    def send_head(self):
+        import os
+        if not os.path.exists(self.translate_path(self.path)): self.path = '/index.html'
+        return super().send_head()
+    def log_message(self, *a): pass
+Handler = functools.partial(SPA, directory=DIST)
 socketserver.TCPServer.allow_reuse_address = True
 srv = socketserver.TCPServer(('127.0.0.1', PORTA), Handler); threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{PORTA}/'
@@ -140,6 +146,40 @@ with sync_playwright() as p:
     expect(pg.get_by_role('heading', name='Aguardando aprovação')).to_be_visible()
     pg.screenshot(path=f'{SHOTS}/cadastro-pendente.png')
     print('5 motorista e cadastro ok')
+    ctx.close()
+
+    # 6. recuperação de senha: pedir o link, abrir o link, criar a senha e entrar direto
+    ctx, pg = nova_pagina(b)
+    pg.goto(URL); pg.wait_for_selector('input[type=email]')
+    pg.get_by_role('button', name='Esqueci minha senha').click()
+    expect(pg.get_by_role('heading', name='Esqueceu a senha?')).to_be_visible()
+    pg.get_by_role('button', name='Enviar link').click()
+    expect(pg.get_by_text('Informe um e-mail válido.')).to_be_visible()
+    pg.fill('input[type=email]', 'ana@casatrama.example.com')
+    pg.screenshot(path=f'{SHOTS}/recuperar-pedir.png')
+    pg.get_by_role('button', name='Enviar link').click()
+    expect(pg.get_by_role('heading', name='Confira seu e-mail')).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/recuperar-enviado.png')
+    pg.goto(URL + 'nova-senha#type=recovery')
+    expect(pg.get_by_role('heading', name='Crie uma nova senha')).to_be_visible()
+    pg.locator('input[type=password]').nth(0).fill('curta'); pg.locator('input[type=password]').nth(1).fill('outra')
+    pg.get_by_role('button', name='Salvar e entrar').click()
+    expect(pg.get_by_text('A senha precisa de pelo menos 8 caracteres.')).to_be_visible()
+    expect(pg.get_by_text('As senhas não conferem.')).to_be_visible()
+    pg.locator('input[type=password]').nth(0).fill('senha-nova-123'); pg.locator('input[type=password]').nth(1).fill('senha-nova-123')
+    pg.screenshot(path=f'{SHOTS}/recuperar-nova-senha.png')
+    pg.get_by_role('button', name='Salvar e entrar').click()
+    pg.wait_for_selector('main.conteudo')
+    assert pg.evaluate('location.pathname') == '/', pg.url
+    ctx.close()
+    # link vencido: volta para o pedido de link com aviso
+    ctx, pg = nova_pagina(b)
+    pg.goto(URL + 'nova-senha#error=access_denied&error_code=otp_expired')
+    expect(pg.get_by_text('Esse link de recuperação expirou ou já foi usado.')).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/recuperar-link-vencido.png')
+    pg.get_by_role('button', name='Lembrei a senha · Entrar').click()
+    expect(pg.get_by_role('heading', name='Bom te ver de volta')).to_be_visible()
+    print('6 recuperação de senha ok')
     ctx.close()
     b.close()
 

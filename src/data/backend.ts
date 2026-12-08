@@ -1,7 +1,8 @@
 // Ligação com o Supabase: login, leitura de tudo que a pessoa pode ver,
 // envio das operações da fila, fotos e avisos de mudança em tempo real.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Dados, Loja, Papel, Perfil } from '../domain/tipos';
+import type { Carro, ConfigLogistica, Dados, Loja, Papel, Perfil, Visita } from '../domain/tipos';
+import { geocodificar, type Lugar } from './mapa';
 import type { Op } from './ops';
 
 export interface Sessao { userId: string; email: string }
@@ -30,6 +31,10 @@ export interface Backend {
   enviar(op: Op, foto?: Blob): Promise<void>;
   baixarFoto(caminho: string): Promise<Blob>;
   aoMudarDados(cb: () => void): () => void;
+  /** Marca a visita conferindo a vaga no banco; devolve o carro escolhido. Precisa de internet. */
+  reservarVisita(v: Visita, encaixe: string | null): Promise<string>;
+  /** Endereço → ponto no mapa (OpenStreetMap). null quando não acha. */
+  geocodificar(endereco: string): Promise<Lugar | null>;
 }
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -115,7 +120,14 @@ function criarSupabase(sb: SupabaseClient): Backend {
         tudo<Dados['itens'][number]>('itens'), tudo<Dados['eventos'][number]>('item_eventos'), tudo<Dados['fotos'][number]>('item_fotos'),
         tudo<Dados['followups'][number]>('followups'), tudo<Dados['ocorrencias'][number]>('ocorrencias'), tudo<{ user_id: string; chave: string }>('avisos_lidos'),
       ]);
-      return { lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, ocorrencias, lidos: lidos.filter(l => l.user_id === userId).map(l => l.chave) };
+      // a agenda (migração 0005) pode ainda não existir no banco: sem ela, o resto do app segue normal
+      const [carros, visitas, logistica] = await Promise.all([
+        tudo<Carro>('carros').catch(() => []), tudo<Visita>('visitas').catch(() => []), tudo<ConfigLogistica>('logistica_config').catch(() => []),
+      ]);
+      return {
+        lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, ocorrencias, lidos: lidos.filter(l => l.user_id === userId).map(l => l.chave),
+        carros, visitas, logistica: logistica[0] ?? null,
+      };
     },
     async enviar(op, foto) {
       try {
@@ -147,6 +159,10 @@ function criarSupabase(sb: SupabaseClient): Backend {
           case 'empresa_excluir': return checa(await sb.from('empresas').delete().eq('id', op.id));
           case 'servico': return checa(await sb.from('servicos').upsert(op.servico));
           case 'cadastro': return checa(await sb.rpc('decidir_cadastro', { alvo: op.perfilId, aprovar: op.aprovar }));
+          case 'visita': return; // já está no banco: foi aceita por reservarVisita
+          case 'visita_situacao': return checa(await sb.rpc('mudar_visita', { vid: op.id, nova: op.situacao, nota: op.nota }));
+          case 'carro': return checa(await sb.from('carros').upsert(op.carro));
+          case 'logistica': return checa(await sb.from('logistica_config').update(op.config).eq('id', true));
         }
       } catch (e) {
         if (e instanceof ErroEnvio) throw e;
@@ -160,12 +176,23 @@ function criarSupabase(sb: SupabaseClient): Backend {
     },
     aoMudarDados(cb) {
       const canal = sb.channel('mudancas');
-      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'ocorrencias', 'profiles', 'empresas', 'ofertas', 'servicos']) {
+      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'ocorrencias', 'profiles', 'empresas', 'ofertas', 'servicos', 'carros', 'visitas', 'logistica_config']) {
         canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb());
       }
       canal.subscribe();
       return () => { void sb.removeChannel(canal); };
     },
+    async reservarVisita(v, encaixe) {
+      try {
+        const r = await sb.rpc('reservar_visita', { v, encaixe });
+        checa(r);
+        return r.data as string;
+      } catch (e) {
+        if (e instanceof ErroEnvio) throw e;
+        throw new ErroEnvio(ehRede(e) ? 'rede' : 'recusado', String((e as Error)?.message ?? e));
+      }
+    },
+    geocodificar,
   };
 }
 
@@ -178,6 +205,8 @@ const naoConfigurado: Backend = {
   enviar: async () => { throw new ErroEnvio('rede', 'Supabase não configurado'); },
   baixarFoto: async () => { throw new Error('Supabase não configurado'); },
   aoMudarDados: () => () => {},
+  reservarVisita: async () => { throw new ErroEnvio('rede', 'Supabase não configurado'); },
+  geocodificar: async () => null,
 };
 
 export function criarBackend(): Backend {

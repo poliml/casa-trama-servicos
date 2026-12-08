@@ -101,6 +101,49 @@ export interface Followup {
   criado_em: string;
 }
 
+// ---------- agenda de visitas (coleta, entrega e home test) ----------
+export type TipoVisita = 'coleta' | 'entrega' | 'home_test';
+export type Turno = 'manha' | 'tarde';
+export type SituacaoVisita = 'marcada' | 'feita' | 'ausente' | 'cancelada';
+
+/** Carro da logística: capacidade em minutos por turno (visitas + estrada). */
+export interface Carro { id: string; nome: string; motorista_id: string | null; min_manha: number; min_tarde: number; ativo: boolean }
+
+/** Base de onde os carros saem e para onde voltam, e o tempo de cada tipo de visita. */
+export interface ConfigLogistica {
+  base_end: string;
+  base_lat: number | null;
+  base_lng: number | null;
+  min_coleta: number;
+  min_entrega: number;
+  min_home_test: number;
+  velocidade_kmh: number;
+  inicio_manha: string; // HH:MM
+  inicio_tarde: string; // HH:MM
+}
+
+export interface Visita {
+  id: string;
+  tipo: TipoVisita;
+  pedido_id: string | null;
+  loja_id: string;
+  cliente_nome: string;
+  cliente_tel: string;
+  endereco: string;
+  lat: number | null;
+  lng: number | null;
+  data: string;           // AAAA-MM-DD
+  turno: Turno;
+  carro_id: string;
+  duracao_min: number;
+  situacao: SituacaoVisita;
+  obs: string;
+  encaixe_motivo: string | null;
+  criado_por: string | null;
+  criado_por_nome: string;
+  criado_em: string;
+}
+
 /** Tudo que o aparelho guarda para funcionar sem internet. */
 export interface Dados {
   lojas: Loja[];
@@ -115,10 +158,13 @@ export interface Dados {
   followups: Followup[];
   ocorrencias: Ocorrencia[];
   lidos: string[];
+  carros: Carro[];
+  visitas: Visita[];
+  logistica: ConfigLogistica | null;
 }
 
 export const dadosVazios = (): Dados => ({
-  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [],
+  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [], carros: [], visitas: [], logistica: null,
 });
 
 export const PAPEIS: Record<Papel, string> = {
@@ -136,3 +182,6 @@ export const ACOES: Partial<Record<Etapa, string>> = {
 };
 export const PROBLEMAS = ['Mancha', 'Rasgo ou furo', 'Desbotou', 'Franja danificada', 'Encolheu ou deformou', 'Sujeira não saiu', 'Cheiro', 'Outro'];
 export const MOTIVOS = ['Fila na empresa', 'Falta de insumo', 'Dano ou retrabalho', 'Transporte', 'Aguardando aprovação do cliente', 'Outro'];
+export const TIPOS_VISITA: Record<TipoVisita, string> = { coleta: 'Coleta', entrega: 'Entrega', home_test: 'Home test' };
+export const TURNOS: Record<Turno, string> = { manha: 'Manhã', tarde: 'Tarde' };
+export const SITUACOES_VISITA: Record<SituacaoVisita, string> = { marcada: 'Marcada', feita: 'Feita', ausente: 'Cliente ausente', cancelada: 'Cancelada' };

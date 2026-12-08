@@ -1,6 +1,6 @@
 # Testes de tela no Chrome: roda contra o build "e2e" (backend em memória).
 # Uso: npx vite build --mode e2e && python3 tests/e2e/telas.py
-import functools, http.server, io, socketserver, sys, threading
+import functools, http.server, io, re, socketserver, sys, threading
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 
@@ -286,6 +286,70 @@ with sync_playwright() as p:
     jan = pg.get_by_role('dialog', name='Registrar problema na lavagem')
     expect(jan).to_be_visible(); pg.keyboard.press('Escape')
     print('7 volta da lavagem ok')
+    ctx.close()
+
+    # 8. agenda com limite dos carros e rota do dia
+    ctx, pg = nova_pagina(b)
+    pg.add_init_script("localStorage.removeItem('e2e-servidor')")  # agenda de exemplo nova
+    entrar(pg, 'ana')
+    pg.locator('.abas').get_by_role('button', name='Agenda').click()
+    expect(pg.get_by_role('heading', name='Agenda', exact=True)).to_be_visible()
+    expect(pg.locator('.parada').first).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/agenda-vendedor.png', full_page=True); sem_transbordo(pg, 'agenda')
+    pg.get_by_role('button', name='Marcar visita').first.click()
+    jan = pg.get_by_role('dialog', name='Marcar visita')
+    jan.get_by_role('button', name='Home test').click()
+    jan.get_by_label('Nome do cliente').fill('Marina Teste')
+    jan.get_by_label('Telefone do cliente').fill('(11) 90000-1234')
+    jan.get_by_label('Endereço').fill('Rua das Flores, 200 - São Paulo')
+    jan.get_by_role('button', name='Conferir no mapa').click()
+    expect(jan.get_by_text('Achado no mapa')).to_be_visible()
+    amanha = pg.evaluate("(() => { const d = new Date(Date.now() + 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()")
+    jan.get_by_label('Dia da visita').fill(amanha)
+    # amanhã de manhã os dois carros estão cheios de home test: o turno aparece lotado e não dá para escolher
+    manha = jan.get_by_role('radio', name=re.compile('^Manhã'))
+    expect(manha).to_be_disabled()
+    expect(manha).to_contain_text('Lotado')
+    pg.screenshot(path=f'{SHOTS}/agenda-marcar-lotado.png', full_page=False)
+    jan.get_by_role('radio', name=re.compile('^Tarde')).click()
+    jan.get_by_role('button', name='Marcar visita').click()
+    expect(jan).to_have_count(0)
+    pg.get_by_role('button', name=re.compile('^Amanhã')).click()
+    expect(pg.get_by_text('Marina Teste')).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/agenda-amanha.png', full_page=True); sem_transbordo(pg, 'agenda amanhã')
+    print('8a vendedora marca visita, turno lotado bloqueado ok')
+    ctx.close()
+
+    # responsável encaixa no turno lotado com motivo
+    ctx, pg = nova_pagina(b)
+    entrar(pg, 'admin')
+    pg.locator('.lateral').get_by_role('button', name='Agenda de visitas').click() if pg.locator('.lateral').is_visible() else pg.locator('.abas').get_by_role('button', name='Agenda').click()
+    pg.get_by_role('button', name='Marcar visita').first.click()
+    jan = pg.get_by_role('dialog', name='Marcar visita')
+    jan.get_by_role('button', name='Home test').click()
+    jan.get_by_label('Nome do cliente').fill('Cliente Urgente')
+    jan.get_by_label('Endereço').fill('Av. Paulista, 1000 - São Paulo')
+    jan.get_by_label('Dia da visita').fill(amanha)
+    jan.get_by_role('radio', name=re.compile('^Manhã')).click()
+    jan.get_by_role('button', name='Marcar visita').click()
+    expect(jan.get_by_role('alert')).to_contain_text('motivo do encaixe')
+    jan.get_by_label('Motivo do encaixe').fill('Cliente viaja depois de amanhã')
+    jan.get_by_role('button', name='Marcar visita').click()
+    expect(jan).to_have_count(0)
+    print('8b administrador encaixa com motivo ok')
+    ctx.close()
+
+    # motorista: rota do dia do carro dele, confirma parada
+    ctx, pg = nova_pagina(b)
+    entrar(pg, 'rafael')
+    pg.locator('.abas').get_by_role('button', name='Rota').click()
+    expect(pg.get_by_role('heading', name='Minha rota')).to_be_visible()
+    expect(pg.get_by_role('link', name='Abrir rota no Google Maps').first).to_be_visible()
+    href = pg.get_by_role('link', name='Abrir rota no Google Maps').first.get_attribute('href')
+    assert 'google.com/maps/dir' in href and 'origin=-23.55' in href.replace('%2C', ','), href
+    pg.locator('.parada.marcada').first.get_by_role('button', name='Feita').click()
+    pg.screenshot(path=f'{SHOTS}/rota-motorista.png', full_page=True); sem_transbordo(pg, 'rota do motorista')
+    print('8c motorista vê a rota e confirma parada ok')
     ctx.close()
     b.close()
 

@@ -1,7 +1,7 @@
 // Operações de escrita. Cada uma é aplicada na hora no aparelho (para funcionar
 // offline) e guardada numa fila até ser enviada ao Supabase.
 import { etapaAtual } from '../domain/regras';
-import type { Dados, Empresa, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
+import type { Carro, ConfigLogistica, Dados, Empresa, SituacaoVisita, Visita, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
 
 export type Op =
   | { tipo: 'pedido'; pedido: Pedido; itens: Item[]; eventos: Evento[] }
@@ -13,7 +13,13 @@ export type Op =
   | { tipo: 'empresa'; empresa: Empresa; ofertas: Oferta[] }
   | { tipo: 'empresa_excluir'; id: string }
   | { tipo: 'servico'; servico: Servico }
-  | { tipo: 'cadastro'; perfilId: string; aprovar: boolean };
+  | { tipo: 'cadastro'; perfilId: string; aprovar: boolean }
+  // agenda: a reserva em si vai direto ao banco (precisa de internet para conferir a vaga);
+  // 'visita' só coloca no aparelho a visita que o banco já aceitou
+  | { tipo: 'visita'; visita: Visita }
+  | { tipo: 'visita_situacao'; id: string; situacao: SituacaoVisita; nota: string; por_nome: string }
+  | { tipo: 'carro'; carro: Carro }
+  | { tipo: 'logistica'; config: ConfigLogistica };
 
 export interface OpNaFila { id: string; criadaEm: number; op: Op; tentativas: number }
 
@@ -29,6 +35,10 @@ export const descreverOp = (op: Op): string => {
     case 'empresa_excluir': return 'Exclusão de empresa';
     case 'servico': return `Serviço ${op.servico.nome}`;
     case 'cadastro': return op.aprovar ? 'Aprovação de cadastro' : 'Recusa de cadastro';
+    case 'visita': return `Visita de ${op.visita.cliente_nome}`;
+    case 'visita_situacao': return `Visita (${op.situacao})`;
+    case 'carro': return `Carro ${op.carro.nome}`;
+    case 'logistica': return 'Base e tempos da agenda';
   }
 };
 
@@ -65,5 +75,14 @@ export function aplicar(d: Dados, op: Op): Dados {
       const status: StatusCadastro = op.aprovar ? 'ativo' : 'recusado';
       return { ...d, perfis: d.perfis.map(p => (p.id === op.perfilId ? { ...p, status } : p)) };
     }
+    case 'visita': return { ...d, visitas: semDuplicar(d.visitas ?? [], [op.visita]) };
+    case 'visita_situacao':
+      return {
+        ...d, visitas: (d.visitas ?? []).map(v => (v.id !== op.id ? v : {
+          ...v, situacao: op.situacao, obs: op.nota.trim() ? [v.obs, `${op.por_nome}: ${op.nota.trim()}`].filter(Boolean).join('\n') : v.obs,
+        })),
+      };
+    case 'carro': return { ...d, carros: semDuplicar(d.carros ?? [], [op.carro]) };
+    case 'logistica': return { ...d, logistica: op.config };
   }
 }

@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CONFIG_PADRAO, tempoTurno } from '../src/domain/agenda';
 
 const db = new PGlite();
-const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
+const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql', '0005_agenda_carros.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 const U = {
   admin: '00000000-0000-0000-0000-000000000001',
@@ -107,6 +108,72 @@ describe('pedidos por papel', () => {
     expect((await como(U.bruno, () => db.query<{ id: string }>(`select id from pedidos`))).rows.map(x => x.id)).toEqual([PED_MOT]);
     expect((await como(U.func, () => db.query(`select id from pedidos`))).rows.length).toBe(2);
     expect((await como(U.respJardins, () => db.query(`select id from pedidos`))).rows.length).toBe(0);
+  });
+});
+
+describe('agenda com limite de tempo dos carros', () => {
+  const amanha = new Date(Date.now() + 86_400_000 * 2).toISOString().slice(0, 10);
+  const reservar = (u: string, v: Record<string, unknown>, encaixe: string | null = null) =>
+    como(u, async () => (await db.query<{ carro: string }>(`select reservar_visita($1::jsonb, $2) carro`, [JSON.stringify(v), encaixe])).rows[0].carro);
+  const visita = (extra: Record<string, unknown> = {}) => ({ id: uuid(), tipo: 'home_test', cliente_nome: 'Cliente', endereco: 'Rua A, 1', data: amanha, turno: 'manha', lat: -23.56, lng: -46.65, ...extra });
+  it('base e carros: todos leem, só o administrador muda', async () => {
+    await db.exec(`update logistica_config set base_lat = -23.55, base_lng = -46.63, base_end = 'Base'`);
+    expect((await como(U.ana, () => db.query(`select * from carros`))).rows.length).toBe(2);
+    await como(U.ana, () => db.query(`update carros set min_manha = 999`));
+    expect((await db.query<{ m: number }>(`select max(min_manha) m from carros`)).rows[0].m).toBe(240);
+    await como(U.admin, () => db.query(`update carros set min_manha = 150`));
+    expect((await db.query<{ m: number }>(`select max(min_manha) m from carros`)).rows[0].m).toBe(150);
+  });
+  it('vendedor não insere visita direto, só pela reserva', async () => {
+    const c = (await db.query<{ id: string }>(`select id from carros limit 1`)).rows[0].id;
+    await falha(como(U.ana, () => db.query(`insert into visitas (id, tipo, loja_id, cliente_nome, endereco, data, turno, carro_id, duracao_min) values ($1,'coleta','centro','X','Y',$2,'manha',$3,20)`, [uuid(), amanha, c])));
+  });
+  it('enche os carros e recusa quando o turno lota; reenviar não duplica', async () => {
+    // cada home test perto da base: ~60 min + estrada. 150 min por carro → 2 por carro
+    const v1 = visita();
+    const c1 = await reservar(U.ana, v1);
+    expect(await reservar(U.ana, v1)).toBe(c1);
+    const c2 = await reservar(U.ana, visita());
+    expect(c2).not.toBe(c1); // vai para o carro mais livre
+    await reservar(U.bruno, visita());
+    await reservar(U.ana, visita());
+    expect((await db.query<{ n: number }>(`select count(*)::int n from visitas where data = $1 and turno = 'manha'`, [amanha])).rows[0].n).toBe(4);
+    const erro = await falha(reservar(U.ana, visita()));
+    expect(erro).toContain('Turno lotado');
+    // a tarde continua livre
+    await reservar(U.ana, visita({ turno: 'tarde' }));
+  });
+  it('vendedor não encaixa; responsável encaixa com motivo', async () => {
+    await falha(reservar(U.ana, visita(), 'urgente'));
+    const id = uuid();
+    await reservar(U.respCentro, { ...visita(), id }, 'Cliente viaja amanhã');
+    expect((await db.query<{ e: string }>(`select encaixe_motivo e from visitas where id = $1`, [id])).rows[0].e).toBe('Cliente viaja amanhã');
+  });
+  it('motorista não marca; data passada e outra loja são recusadas', async () => {
+    await falha(reservar(U.mot, visita({ turno: 'tarde' })));
+    await falha(reservar(U.ana, visita({ turno: 'tarde', data: '2020-01-01' })));
+    await falha(reservar(U.ana, visita({ turno: 'tarde', pedido_id: PED_MOT })));
+  });
+  it('cancelar devolve a vaga; motorista marca feita; vendedor não marca feita', async () => {
+    const [{ id }] = (await db.query<{ id: string }>(`select id from visitas where data = $1 and turno = 'manha' and criado_por = $2 and carro_id not in (select carro_id from visitas where encaixe_motivo is not null) order by id limit 1`, [amanha, U.ana])).rows;
+    await falha(como(U.ana, () => db.query(`select mudar_visita($1, 'feita')`, [id])));
+    await falha(como(U.respJardins, () => db.query(`select mudar_visita($1, 'cancelada')`, [id])));
+    await como(U.ana, () => db.query(`select mudar_visita($1, 'cancelada', 'cliente desistiu')`, [id]));
+    const r = await db.query<{ situacao: string; obs: string }>(`select situacao, obs from visitas where id = $1`, [id]);
+    expect(r.rows[0]).toEqual({ situacao: 'cancelada', obs: 'Ana: cliente desistiu' });
+    await reservar(U.ana, visita()); // a vaga voltou
+    const [{ id: outra }] = (await db.query<{ id: string }>(`select id from visitas where situacao = 'marcada' limit 1`)).rows;
+    await como(U.mot, () => db.query(`select mudar_visita($1, 'feita')`, [outra]));
+  });
+  it('o app calcula o tempo do turno igual ao banco', async () => {
+    await db.query(`insert into visitas (id, tipo, loja_id, cliente_nome, endereco, lat, lng, data, turno, carro_id, duracao_min) select $1,'coleta','centro','X','Sem mapa',null,null,$2,'manha',id,20 from carros order by nome limit 1`, [uuid(), amanha]);
+    const carros = (await db.query<{ id: string }>(`select id from carros order by nome`)).rows;
+    for (const c of carros) {
+      const banco = Number((await db.query<{ t: string }>(`select privado.tempo_turno($1, $2, 'manha', -23.6, -46.7, 20) t`, [c.id, amanha])).rows[0].t);
+      const vs = (await db.query<{ id: string; lat: number | null; lng: number | null; duracao_min: number }>(`select id, lat, lng, duracao_min from visitas where carro_id = $1 and data = $2 and turno = 'manha' and situacao <> 'cancelada' order by id`, [c.id, amanha])).rows;
+      const app = tempoTurno([...vs, { lat: -23.6, lng: -46.7, duracao_min: 20 }], { ...CONFIG_PADRAO, base_lat: -23.55, base_lng: -46.63 });
+      expect(app).toBeCloseTo(banco, 6);
+    }
   });
 });
 

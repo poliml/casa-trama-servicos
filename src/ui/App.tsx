@@ -4,6 +4,7 @@ import { avisosPara, naoLidos } from '../domain/avisos';
 import type { Perfil as TPerfil } from '../domain/tipos';
 import { Icone, Marca, NavCtx, ToastProvider, VoltarAoTopo, type Aba, type Nav } from './comum';
 import { AguardandoAprovacao, Login, NaoConfigurado, NovaSenha } from './Entrada';
+import { Agenda } from './telas/Agenda';
 import { Avisos } from './telas/Avisos';
 import { Empresas } from './telas/Empresas';
 import { Inicio } from './telas/Inicio';
@@ -17,6 +18,7 @@ function abasDo(eu: TPerfil): { aba: Aba; rotulo: string; curto: string }[] {
   return [
     { aba: 'inicio', rotulo: eu.papel === 'mot' ? 'Entregas' : 'Início', curto: eu.papel === 'mot' ? 'Entregas' : 'Início' },
     ...(eu.papel !== 'mot' ? [{ aba: 'pedidos' as const, rotulo: 'Pedidos', curto: 'Pedidos' }] : []),
+    { aba: 'agenda', rotulo: eu.papel === 'mot' ? 'Minha rota' : 'Agenda de visitas', curto: eu.papel === 'mot' ? 'Rota' : 'Agenda' },
     { aba: 'avisos', rotulo: 'Avisos', curto: 'Avisos' },
     ...(eu.papel === 'admin' ? [{ aba: 'painel' as const, rotulo: 'Painel de qualidade', curto: 'Painel' }, { aba: 'empresas' as const, rotulo: 'Empresas e serviços', curto: 'Empresas' }] : []),
     { aba: 'perfil', rotulo: 'Perfil', curto: 'Perfil' },
@@ -58,6 +60,7 @@ function Casca({ eu }: { eu: TPerfil }) {
   if (nav.tela === 'pedido' && nav.pedidoId) sobre = <PedidoDetalhe key={nav.pedidoId} eu={eu} pedidoId={nav.pedidoId} />;
   else if (nav.tela === 'novo') sobre = <NovoPedido eu={eu} />;
   if (nav.aba === 'pedidos') tela = <Pedidos key={nav.loja ?? 'todas'} eu={eu} />;
+  else if (nav.aba === 'agenda') tela = <Agenda eu={eu} />;
   else if (nav.aba === 'avisos') tela = <Avisos eu={eu} />;
   else if (nav.aba === 'painel' && eu.papel === 'admin') tela = <Painel />;
   else if (nav.aba === 'empresas' && eu.papel === 'admin') tela = <Empresas />;

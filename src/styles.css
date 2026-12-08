@@ -197,3 +197,28 @@ textarea.entrada { min-height: 84px; resize: vertical; }
 .ordenar span { color: var(--muted); }
 .ordenar.ativa { color: var(--accent-900); }
 .ordenar.ativa span { opacity: 1; }
+
+/* ---------- agenda e rota dos carros ---------- */
+.ok-texto { color: var(--ok-800); font-weight: 600; }
+.ocupacao { display: flex; flex-direction: column; gap: 4px; }
+.turnos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.turno-opcao { border: 2px solid transparent; cursor: pointer; font: inherit; color: inherit; }
+.turno-opcao.ativo { border-color: var(--accent); background: var(--accent-100); }
+.turno-opcao.lotado { opacity: .8; }
+.turno-opcao:disabled { cursor: not-allowed; opacity: .55; }
+.chip-num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: var(--accent-100); color: var(--accent-900); font-size: 11px; }
+.chip.ativo .chip-num { background: #fff; }
+.data-chip { width: auto; min-height: 38px; padding: 4px 10px; font-size: 14px; border-radius: 99px; }
+.rotas { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+@media (max-width: 420px) { .rotas { grid-template-columns: 1fr; } }
+.rota { gap: 10px; }
+.paradas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.parada { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.parada-num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-family: var(--font-title); font-size: 16px; }
+.parada.feita .parada-num { background: var(--ok); }
+.parada.ausente .parada-num { background: var(--accent-900); }
+.parada-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.parada-hora { font-family: var(--font-title); font-size: 20px; }
+.parada .obs { white-space: pre-line; background: var(--surface-2); border-radius: 10px; padding: 6px 10px; }
+.acoes-parada { flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.acoes-parada .btn { min-height: 38px; padding: 0 12px; font-size: 14px; }

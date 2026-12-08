@@ -2,14 +2,55 @@
 // O app publicado usa sempre o Supabase.
 import { aplicar, type Op } from '../../src/data/ops';
 import { ErroEnvio, type Backend, type Sessao } from '../../src/data/backend';
-import { pedidosVisiveis } from '../../src/domain/regras';
-import { dadosVazios, type Dados, type Perfil } from '../../src/domain/tipos';
+import { CONFIG_PADRAO, duracaoDo, escolherCarro, vagas } from '../../src/domain/agenda';
+import { hojeISO, pedidosVisiveis } from '../../src/domain/regras';
+import { dadosVazios, type Dados, type Perfil, type TipoVisita, type Turno, type Visita } from '../../src/domain/tipos';
 import { gerarDados } from '../../scripts/dados-ficticios.mjs';
 
 export { ErroEnvio };
 
 const SENHA = 'senha-de-teste-e2e';
 const w = window as unknown as { __offline?: boolean; __servidor?: Dados };
+
+// Ponto falso e estável para um endereço, a até ~8 km da base (São Paulo).
+function pontoFalso(endereco: string) {
+  let h = 0;
+  for (const c of endereco) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { lat: -23.55 + ((h % 1000) / 1000 - 0.5) * 0.14, lng: -46.63 + (((h >>> 10) % 1000) / 1000 - 0.5) * 0.14 };
+}
+
+/** Agenda de exemplo: dois carros e algumas visitas hoje e amanhã, a partir dos pedidos com motorista. */
+function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'visitas' | 'logistica'> {
+  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - São Paulo', base_lat: -23.55, base_lng: -46.63 };
+  const mot = d.perfis.find(p => p.papel === 'mot');
+  const carros = [
+    { id: 'c0000000-0000-4000-8000-000000000001', nome: 'Carro 1', motorista_id: mot?.id ?? null, min_manha: 240, min_tarde: 240, ativo: true },
+    { id: 'c0000000-0000-4000-8000-000000000002', nome: 'Carro 2', motorista_id: null, min_manha: 240, min_tarde: 240, ativo: true },
+  ];
+  const base: Dados = { ...d, carros, visitas: [], logistica };
+  const hoje = hojeISO(), amanha = hojeISO(Date.now() + 86_400_000);
+  const peds = d.pedidos.filter(p => p.logistica === 'motorista').slice(0, 14);
+  const plano: [string, Turno, TipoVisita][] = [
+    [hoje, 'manha', 'coleta'], [hoje, 'manha', 'entrega'], [hoje, 'manha', 'home_test'], [hoje, 'manha', 'coleta'], [hoje, 'manha', 'entrega'],
+    [hoje, 'tarde', 'coleta'], [hoje, 'tarde', 'home_test'], [hoje, 'tarde', 'entrega'],
+    [amanha, 'manha', 'home_test'], [amanha, 'manha', 'home_test'], [amanha, 'manha', 'coleta'], [amanha, 'manha', 'home_test'], [amanha, 'manha', 'coleta'], [amanha, 'manha', 'home_test'],
+  ];
+  plano.forEach(([data, turno, tipo], i) => {
+    const p = peds[i % Math.max(1, peds.length)];
+    const endereco = p?.cliente_end || `Rua Exemplo, ${100 + i} - São Paulo`;
+    const pt = pontoFalso(endereco + i);
+    const nova = { ...pt, duracao_min: duracaoDo(tipo, logistica) };
+    const vaga = escolherCarro(vagas(base, data, turno, nova), true)!;
+    const id = `d0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+    const v: Visita = {
+      id, tipo, pedido_id: tipo === 'home_test' ? null : p?.id ?? null, loja_id: p?.loja_id ?? d.lojas[0].id, cliente_nome: tipo === 'home_test' ? `Cliente home test ${i + 1}` : p?.cliente_nome ?? 'Cliente',
+      cliente_tel: p?.cliente_tel ?? '', endereco, ...pt, data, turno, carro_id: vaga.carro.id, duracao_min: nova.duracao_min,
+      situacao: data === hoje && turno === 'manha' && i < 2 ? 'feita' : 'marcada', obs: '', encaixe_motivo: null, criado_por: p?.vendedor_id ?? null, criado_por_nome: 'Vendedor', criado_em: new Date().toISOString(),
+    };
+    base.visitas.push(v);
+  });
+  return { carros, visitas: base.visitas, logistica };
+}
 
 function montar(): Dados {
   const g = gerarDados(Date.now());
@@ -26,8 +67,13 @@ function montar(): Dados {
   };
 }
 
+function montarComAgenda(): Dados {
+  const d = montar();
+  return { ...d, ...agendaFicticia(d) };
+}
+
 const KEY = 'e2e-servidor';
-const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montar(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
+const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');
 const salvar = () => { localStorage.setItem(KEY, JSON.stringify(servidor)); localStorage.setItem(KEY + '-lidos', JSON.stringify(lidos)); w.__servidor = servidor; };
@@ -101,5 +147,25 @@ export function criarBackend(): Backend {
     },
     async baixarFoto(caminho) { rede(); const b = fotos.get(caminho); if (!b) throw new Error('sem foto'); return b; },
     aoMudarDados() { return () => {}; },
+    async reservarVisita(v, encaixe) {
+      rede(); await espera();
+      const eu = servidor.perfis.find(p => p.id === sessao?.userId);
+      if (!eu || eu.papel === 'mot') throw new ErroEnvio('recusado', 'Sem permissão para marcar visitas');
+      const ja = servidor.visitas.find(x => x.id === v.id);
+      if (ja) return ja.carro_id;
+      const cfg = servidor.logistica ?? CONFIG_PADRAO;
+      const nova = { lat: v.lat, lng: v.lng, duracao_min: duracaoDo(v.tipo, cfg) };
+      const podeEncaixar = !!encaixe?.trim() && (eu.papel === 'admin' || eu.papel === 'resp');
+      const vaga = escolherCarro(vagas(servidor, v.data, v.turno, nova), podeEncaixar);
+      if (!vaga) throw new ErroEnvio('recusado', 'Turno lotado: nenhum carro tem tempo livre para esta visita');
+      servidor.visitas.push({ ...v, carro_id: vaga.carro.id, duracao_min: nova.duracao_min, encaixe_motivo: vaga.cabe ? null : encaixe!.trim(), criado_por: eu.id, criado_por_nome: eu.nome });
+      salvar();
+      return vaga.carro.id;
+    },
+    async geocodificar(endereco) {
+      rede(); await espera();
+      if (/n[ãa]o existe/i.test(endereco)) return null;
+      return { ...pontoFalso(endereco), nome: `${endereco} (ponto de teste)` };
+    },
   };
 }

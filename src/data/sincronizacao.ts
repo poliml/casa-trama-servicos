@@ -8,7 +8,7 @@
 // 4. Mudanças de etapa e follow-ups são registros novos: se duas pessoas
 //    mexerem no mesmo item sem internet, as duas ficam no histórico.
 import { useSyncExternalStore } from 'react';
-import { dadosVazios, type Dados, type Perfil } from '../domain/tipos';
+import { dadosVazios, type Dados, type Perfil, type Visita } from '../domain/tipos';
 import { armazem } from './armazem';
 import { criarBackend, ErroEnvio, type Backend, type Sessao } from './backend';
 import { aplicar, descreverOp, type Op, type OpNaFila } from './ops';
@@ -162,6 +162,20 @@ class Sincronizador {
     this.mudar({ fila, dados: aplicar(this.estado.dados, op) });
     await armazem.gravar(this.chaves(s.userId).fila, fila);
     this.agendar();
+  }
+
+  /**
+   * Marca uma visita na agenda. Vai direto ao banco, que confere a vaga na hora:
+   * sem internet não dá para marcar (a vaga poderia já ter sido pega por outra pessoa).
+   */
+  async reservarVisita(v: Omit<Visita, 'carro_id'>, encaixe: string | null): Promise<Visita> {
+    const carro_id = await this.backend.reservarVisita({ ...v, carro_id: '' } as Visita, encaixe);
+    const visita: Visita = { ...v, carro_id, encaixe_motivo: v.encaixe_motivo ?? null };
+    const op = { tipo: 'visita', visita } as const;
+    this.base = aplicar(this.base, op);
+    this.mudar({ dados: aplicar(this.estado.dados, op) });
+    this.agendar(500);
+    return visita;
   }
 
   async guardarFoto(id: string, blob: Blob) { await armazem.gravarFoto(id, blob); }

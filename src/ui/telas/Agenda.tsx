@@ -7,7 +7,9 @@ import { fmtDia, hojeISO, pedidosVisiveis } from '../../domain/regras';
 import {
   SITUACOES_VISITA, TIPOS_VISITA, TURNOS, type Carro, type ConfigLogistica, type Regiao, type Perfil, type SituacaoVisita, type TipoVisita, type Turno, type Visita,
 } from '../../domain/tipos';
+import { participaVisita, mensagensDa, naoLidas } from '../../domain/chat';
 import { Campo, Chips, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
+import { BotaoConversa, Conversa } from '../conversa';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const somaDias = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); return hojeISO(new Date(y, m - 1, d + n, 12).getTime()); };
@@ -240,7 +242,7 @@ function Configurar({ aoFechar }: { aoFechar: () => void }) {
 
 // ---------- rota de um carro no turno ----------
 
-function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; carro: Carro; data: string; turno: Turno; vaga: Vaga; aoRemarcar: (v: Visita) => void }) {
+function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar, aoConversar }: { eu: Perfil; carro: Carro; data: string; turno: Turno; vaga: Vaga; aoRemarcar: (v: Visita) => void; aoConversar: (v: Visita) => void }) {
   const { dados } = useApp();
   const { ir } = useNav();
   const toast = useToast();
@@ -294,6 +296,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
                       <button type="button" className="btn btn-verde" onClick={() => mudar(v, 'feita')}>Feita</button>
                       <button type="button" className="btn btn-secundario" onClick={() => mudar(v, 'ausente')}>Cliente ausente</button>
                     </>}
+                    {participaVisita(eu, v, dados) && <BotaoConversa eu={eu} visita={v} aoAbrir={() => aoConversar(v)} />}
                     <a className="btn btn-fantasma" href={linkWaze(v)} target="_blank" rel="noreferrer">Waze</a>
                     {v.cliente_tel && <a className="btn btn-fantasma" href={`tel:${v.cliente_tel.replace(/[^\d+]/g, '')}`}><Icone nome="telefone" tam={16} />Ligar</a>}
                     {p && <button type="button" className="btn btn-fantasma" onClick={() => ir({ tela: 'pedido', pedidoId: p.id })}>Ver pedido</button>}
@@ -321,6 +324,11 @@ export function Agenda({ eu }: { eu: Perfil }) {
   const [dia, setDia] = useState(hoje);
   const [marcando, setMarcando] = useState<Remarcar | null | 'nova'>(null);
   const [configurando, setConfigurando] = useState(false);
+  const [conversa, setConversa] = useState<string | null>(null);
+  const aberta = conversa ? dados.visitas.find(v => v.id === conversa) : undefined;
+  // visitas com mensagem nova, de qualquer dia (a mais recente primeiro)
+  const comNovas = dados.visitas.filter(v => naoLidas(dados, eu, v.id) > 0)
+    .sort((a, b) => (mensagensDa(dados, b.id).at(-1)?.criado_em ?? '').localeCompare(mensagensDa(dados, a.id).at(-1)?.criado_em ?? ''));
   const cfg = dados.logistica ?? CONFIG_PADRAO;
   const dias = Array.from({ length: 7 }, (_, i) => somaDias(hoje, i));
   const meus = dados.carros.filter(c => c.ativo && c.motorista_id === eu.id);
@@ -350,6 +358,21 @@ export function Agenda({ eu }: { eu: Perfil }) {
         </div>
         {meus.length > 0 && <Chips rotulo="Carros" opcoes={[{ v: 'meu', t: 'Só o meu carro' }, { v: 'todos', t: 'Todos os carros' }]} valor={soMeu ? 'meu' : 'todos'} aoMudar={v => setSoMeu(v === 'meu')} />}
         {eu.papel === 'admin' && <button type="button" className="link-avancada" onClick={() => setConfigurando(true)}>Base, carros e regiões</button>}
+        {comNovas.length > 0 && (
+          <div className="cartao destaque mensagens-novas">
+            <strong className="linha" style={{ gap: 6 }}><Icone nome="conversa" tam={18} />Mensagens novas</strong>
+            {comNovas.slice(0, 5).map(v => {
+              const ult = mensagensDa(dados, v.id).filter(m => m.autor_id !== eu.id).at(-1)!;
+              return (
+                <button key={v.id} type="button" className="linha-nova" onClick={() => { setDia(v.data); setConversa(v.id); }}>
+                  <span><strong>{v.cliente_nome}</strong> <span className="pequeno mudo">· {rotuloDia(v.data, hoje)}, {TURNOS[v.turno].toLowerCase()}</span><br />
+                    <span className="pequeno">{ult.autor_nome}: {ult.texto || 'enviou uma foto'}</span></span>
+                  <span className="selo-inline">{naoLidas(dados, eu, v.id)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {!dados.regioes.length && <div className="cartao destaque pequeno">Nenhuma região cadastrada: cada trecho conta {cfg.min_sem_regiao} min de estrada. {eu.papel === 'admin' ? 'Cadastre as regiões em "Base, carros e regiões".' : 'Peça ao administrador para cadastrar as regiões.'}</div>}
       </div>
       <p className="pequeno mudo" style={{ marginTop: 14 }}>
@@ -361,13 +384,14 @@ export function Agenda({ eu }: { eu: Perfil }) {
           <section key={t} className="secao">
             <h2>{TURNOS[t]} <span className="contador">saída {t === 'manha' ? cfg.inicio_manha : cfg.inicio_tarde}</span></h2>
             {carros.length ? <div className="grade rotas">
-              {carros.map(c => <RotaCarro key={c.id} eu={eu} carro={c} data={dia} turno={t} vaga={vs.find(v => v.carro.id === c.id)!} aoRemarcar={v => setMarcando({ visita: v })} />)}
+              {carros.map(c => <RotaCarro key={c.id} eu={eu} carro={c} data={dia} turno={t} vaga={vs.find(v => v.carro.id === c.id)!} aoRemarcar={v => setMarcando({ visita: v })} aoConversar={v => setConversa(v.id)} />)}
             </div> : <div className="grade"><Vazio>Nenhum carro ativo.</Vazio></div>}
           </section>
         );
       })}
       {marcando && <MarcarVisita eu={eu} remarcar={marcando === 'nova' ? null : marcando} aoFechar={() => setMarcando(null)} />}
       {configurando && <Configurar aoFechar={() => setConfigurando(false)} />}
+      {aberta && <Conversa eu={eu} visita={aberta} aoFechar={() => setConversa(null)} />}
     </>
   );
 }

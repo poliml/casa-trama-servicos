@@ -38,6 +38,8 @@ const caminhos: Record<string, ReactNode> = {
   topo: <path d="m18 15-6-6-6 6" />,
   galeria: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
   fechar: <path d="M18 6 6 18M6 6l12 12" />,
+  conversa: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z" />,
+  enviar: <><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4Z" /></>,
   busca: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
 };
 export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string; tam?: number }) => (
@@ -95,15 +97,15 @@ export const Stat = ({ n, rotulo, tipo, ativo, aoClicar }: { n: number | string;
 };
 
 // ---------- fotos ----------
-export function FotoItem({ foto, pequena }: { foto?: Foto; pequena?: boolean }) {
+export function FotoItem({ foto, pequena, alt = 'Foto do item' }: { foto?: Pick<Foto, 'id' | 'caminho'>; pequena?: boolean; alt?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!foto) return;
     let vivo = true, u: string | null = null;
     void app.foto(foto.id, foto.caminho).then(b => { if (b && vivo) { u = URL.createObjectURL(b); setUrl(u); } });
     return () => { vivo = false; if (u) URL.revokeObjectURL(u); };
-  }, [foto]);
-  return url ? <img className={`foto${pequena ? ' p' : ''}`} src={url} alt="Foto do item" /> : <div className={`foto${pequena ? ' p' : ''}`} aria-label="Foto ainda não disponível" />;
+  }, [foto?.id, foto?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url ? <img className={`foto${pequena ? ' p' : ''}`} src={url} alt={alt} /> : <div className={`foto${pequena ? ' p' : ''}`} aria-label="Foto ainda não disponível" />;
 }
 
 /** Reduz a foto para no máximo 900px e JPEG, para caber no aparelho e subir rápido. */

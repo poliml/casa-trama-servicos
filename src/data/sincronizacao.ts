@@ -116,7 +116,8 @@ class Sincronizador {
       // 1. envia a fila, na ordem em que foi feita
       for (const item of [...this.estado.fila]) {
         try {
-          const foto = item.op.tipo === 'foto' ? await armazem.lerFoto(item.op.foto.id) : undefined;
+          const foto = item.op.tipo === 'foto' ? await armazem.lerFoto(item.op.foto.id)
+            : item.op.tipo === 'mensagem' && item.op.mensagem.foto_caminho ? await armazem.lerFoto(item.op.mensagem.id) : undefined;
           await this.backend.enviar(item.op, foto);
           await this.tirarDaFila(item.id);
         } catch (e) {

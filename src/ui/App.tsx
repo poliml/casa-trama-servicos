@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { app, useApp } from '../data/sincronizacao';
 import { avisosPara, naoLidos } from '../domain/avisos';
+import { naoLidas as mensagensNaoLidas } from '../domain/chat';
 import type { Perfil as TPerfil } from '../domain/tipos';
 import { Icone, Marca, NavCtx, ToastProvider, VoltarAoTopo, type Aba, type Nav } from './comum';
 import { AguardandoAprovacao, Login, NaoConfigurado, NovaSenha } from './Entrada';
@@ -43,6 +44,7 @@ function Casca({ eu }: { eu: TPerfil }) {
   }, [nav.tela]);
   const abas = abasDo(eu);
   const pendentes = naoLidos(avisosPara(dados, eu), dados.lidos);
+  const conversasNovas = mensagensNaoLidas(dados, eu);
   // Menu lateral (computador) pode ficar recolhido, só com os ícones; a escolha fica salva neste aparelho.
   const [recolhido, setRecolhido] = useState(() => localStorage.getItem('menu-recolhido') === '1');
   const alternarMenu = () => setRecolhido(r => { localStorage.setItem('menu-recolhido', r ? '0' : '1'); return !r; });
@@ -73,6 +75,7 @@ function Casca({ eu }: { eu: TPerfil }) {
       onClick={() => ir({ aba: a.aba, tela: 'principal' })}>
       <Icone nome={a.aba} tam={22} /><span className="aba-rotulo">{lateral ? a.rotulo : a.curto}</span>
       {a.aba === 'avisos' && pendentes > 0 && <span className="selo" aria-label={`${pendentes} não lidos`}>{pendentes}</span>}
+      {a.aba === 'agenda' && conversasNovas > 0 && <span className="selo" aria-label={`${conversasNovas} mensagens novas`}>{conversasNovas}</span>}
     </button>
   );
 

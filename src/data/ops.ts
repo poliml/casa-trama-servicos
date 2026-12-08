@@ -1,7 +1,7 @@
 // Operações de escrita. Cada uma é aplicada na hora no aparelho (para funcionar
 // offline) e guardada numa fila até ser enviada ao Supabase.
 import { etapaAtual } from '../domain/regras';
-import type { Carro, ConfigLogistica, Dados, Empresa, Regiao, SituacaoVisita, Visita, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
+import type { Carro, ConfigLogistica, Dados, Empresa, Mensagem, Regiao, SituacaoVisita, Visita, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
 
 export type Op =
   | { tipo: 'pedido'; pedido: Pedido; itens: Item[]; eventos: Evento[] }
@@ -20,7 +20,10 @@ export type Op =
   | { tipo: 'visita_situacao'; id: string; situacao: SituacaoVisita; nota: string; por_nome: string }
   | { tipo: 'carro'; carro: Carro }
   | { tipo: 'regiao'; regiao: Regiao }
-  | { tipo: 'logistica'; config: ConfigLogistica };
+  | { tipo: 'logistica'; config: ConfigLogistica }
+  // conversa da visita: a foto, se houver, fica no aparelho até subir (como em 'foto')
+  | { tipo: 'mensagem'; mensagem: Mensagem }
+  | { tipo: 'conversa_lida'; visita_id: string; em: string };
 
 export interface OpNaFila { id: string; criadaEm: number; op: Op; tentativas: number }
 
@@ -41,6 +44,8 @@ export const descreverOp = (op: Op): string => {
     case 'carro': return `Carro ${op.carro.nome}`;
     case 'regiao': return `Região ${op.regiao.nome}`;
     case 'logistica': return 'Base e tempos da agenda';
+    case 'mensagem': return `Mensagem na conversa (${op.mensagem.texto.slice(0, 30) || 'foto'})`;
+    case 'conversa_lida': return 'Conversa lida';
   }
 };
 
@@ -87,5 +92,10 @@ export function aplicar(d: Dados, op: Op): Dados {
     case 'carro': return { ...d, carros: semDuplicar(d.carros ?? [], [op.carro]) };
     case 'regiao': return { ...d, regioes: semDuplicar(d.regioes ?? [], [op.regiao]) };
     case 'logistica': return { ...d, logistica: op.config };
+    case 'mensagem': return { ...d, mensagens: semDuplicar(d.mensagens ?? [], [op.mensagem]) };
+    case 'conversa_lida': {
+      const atual = (d.conversas ?? {})[op.visita_id] ?? '';
+      return op.em > atual ? { ...d, conversas: { ...(d.conversas ?? {}), [op.visita_id]: op.em } } : d;
+    }
   }
 }

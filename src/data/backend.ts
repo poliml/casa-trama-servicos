@@ -1,7 +1,7 @@
 // Ligação com o Supabase: login, leitura de tudo que a pessoa pode ver,
 // envio das operações da fila, fotos e avisos de mudança em tempo real.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Carro, ConfigLogistica, Dados, Loja, Papel, Perfil, Regiao, Visita } from '../domain/tipos';
+import type { Carro, ConfigLogistica, Dados, Loja, Mensagem, Papel, Perfil, Regiao, Visita } from '../domain/tipos';
 import type { Op } from './ops';
 
 export interface Sessao { userId: string; email: string }
@@ -118,12 +118,14 @@ function criarSupabase(sb: SupabaseClient): Backend {
         tudo<Dados['followups'][number]>('followups'), tudo<Dados['ocorrencias'][number]>('ocorrencias'), tudo<{ user_id: string; chave: string }>('avisos_lidos'),
       ]);
       // a agenda (migração 0005) pode ainda não existir no banco: sem ela, o resto do app segue normal
-      const [carros, regioes, visitas, logistica] = await Promise.all([
+      const [carros, regioes, visitas, logistica, mensagens, conversas] = await Promise.all([
         tudo<Carro>('carros').catch(() => []), tudo<Regiao>('regioes').catch(() => []), tudo<Visita>('visitas').catch(() => []), tudo<ConfigLogistica>('logistica_config').catch(() => []),
+        tudo<Mensagem>('mensagens').catch(() => []), tudo<{ user_id: string; visita_id: string; lido_em: string }>('conversas_lidas').catch(() => []),
       ]);
       return {
         lojas, perfis, servicos, empresas, ofertas, pedidos, itens, eventos, fotos, followups, ocorrencias, lidos: lidos.filter(l => l.user_id === userId).map(l => l.chave),
         carros, regioes, visitas, logistica: logistica[0] ?? null,
+        mensagens, conversas: Object.fromEntries(conversas.filter(c => c.user_id === userId).map(c => [c.visita_id, c.lido_em])),
       };
     },
     async enviar(op, foto) {
@@ -161,6 +163,16 @@ function criarSupabase(sb: SupabaseClient): Backend {
           case 'carro': return checa(await sb.from('carros').upsert(op.carro));
           case 'regiao': return checa(await sb.from('regioes').upsert(op.regiao));
           case 'logistica': return checa(await sb.from('logistica_config').update(op.config).eq('id', true));
+          case 'mensagem': {
+            const m = op.mensagem;
+            if (m.foto_caminho && foto) {
+              const r = await sb.storage.from('fotos').upload(m.foto_caminho, foto, { contentType: 'image/jpeg', upsert: true });
+              if (r.error) throw new ErroEnvio(ehRede(r.error) ? 'rede' : 'recusado', r.error.message);
+            }
+            return checa(await sb.from('mensagens').upsert({ id: m.id, visita_id: m.visita_id, texto: m.texto, foto_caminho: m.foto_caminho, rapida: m.rapida, criado_em: m.criado_em },
+              { onConflict: 'id', ignoreDuplicates: true }));
+          }
+          case 'conversa_lida': return checa(await sb.from('conversas_lidas').upsert({ visita_id: op.visita_id, lido_em: op.em }, { onConflict: 'user_id,visita_id' }));
         }
       } catch (e) {
         if (e instanceof ErroEnvio) throw e;
@@ -174,7 +186,7 @@ function criarSupabase(sb: SupabaseClient): Backend {
     },
     aoMudarDados(cb) {
       const canal = sb.channel('mudancas');
-      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'ocorrencias', 'profiles', 'empresas', 'ofertas', 'servicos', 'carros', 'regioes', 'visitas', 'logistica_config']) {
+      for (const t of ['pedidos', 'itens', 'item_eventos', 'item_fotos', 'followups', 'ocorrencias', 'profiles', 'empresas', 'ofertas', 'servicos', 'carros', 'regioes', 'visitas', 'logistica_config', 'mensagens']) {
         canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb());
       }
       canal.subscribe();

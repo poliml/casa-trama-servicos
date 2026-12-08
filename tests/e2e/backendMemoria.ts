@@ -2,6 +2,7 @@
 // O app publicado usa sempre o Supabase.
 import { aplicar, type Op } from '../../src/data/ops';
 import { ErroEnvio, type Backend, type Sessao } from '../../src/data/backend';
+import { participaVisita } from '../../src/domain/chat';
 import { CONFIG_PADRAO, duracaoDo, escolherCarro, vagas } from '../../src/domain/agenda';
 import { hojeISO, pedidosVisiveis } from '../../src/domain/regras';
 import { dadosVazios, type Dados, type Perfil, type TipoVisita, type Turno } from '../../src/domain/tipos';
@@ -33,7 +34,7 @@ const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo N
  * Agenda de exemplo: dois carros e uma semana de coletas, entregas e home tests,
  * em bairros fictícios. Amanhã de manhã fica lotado de propósito (testes de tela).
  */
-function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' | 'logistica'> {
+function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' | 'logistica' | 'mensagens'> {
   const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - Centro' };
   const regioes = REGIOES;
   const mot = d.perfis.find(p => p.papel === 'mot');
@@ -78,7 +79,34 @@ function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' 
       });
     }
   }
-  return { carros, regioes, visitas: base.visitas, logistica };
+  return { carros, regioes, visitas: base.visitas, logistica, mensagens: conversasFicticias(base.visitas, carros[0].id, mot?.id, d) };
+}
+
+/** Algumas conversas entre quem marcou a visita e o motorista do Carro 1, nos próximos dias. */
+function conversasFicticias(visitas: Dados['visitas'], carro1: string, mot: string | undefined, d: Dados): Dados['mensagens'] {
+  if (!mot) return [];
+  const nome = (id: string) => d.perfis.find(p => p.id === id)?.nome ?? '';
+  const hoje = hojeISO(), amanha = hojeISO(Date.now() + 86_400_000);
+  const doCarro = visitas.filter(v => v.carro_id === carro1 && v.criado_por && (v.data === hoje || v.data === amanha) && v.situacao === 'marcada')
+    .sort((a, b) => Number(b.criado_por === 'u-ana') - Number(a.criado_por === 'u-ana'));
+  const roteiros: [boolean, string, boolean][][] = [
+    [[false, 'Cliente pediu para ligar antes', true], [true, 'Combinado, ligo 15 min antes', false], [false, 'Ela disse que o tapete é grande, 3x4', false]],
+    [[true, 'A caminho', true], [true, 'Endereço não confere', true], [false, 'É a casa dos fundos, portão verde. Cliente confirmou agora.', false]],
+    [[false, 'Cliente confirmou', true]],
+    [[true, 'Cliente não atende', true]],
+  ];
+  const out: Dados['mensagens'] = [];
+  let n = 0;
+  doCarro.slice(0, roteiros.length).forEach((v, i) => {
+    roteiros[i].forEach(([doMot, texto, rapida], j) => {
+      const autor = doMot ? mot : v.criado_por!;
+      out.push({
+        id: `f0000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, visita_id: v.id, autor_id: autor, autor_nome: nome(autor),
+        texto, foto_caminho: null, rapida, criado_em: new Date(Date.now() - (90 - i * 20 - j * 6) * 60_000).toISOString(),
+      });
+    });
+  });
+  return out;
 }
 
 function montar(): Dados {
@@ -101,11 +129,15 @@ function montarComAgenda(): Dados {
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor-v3'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
+const KEY = 'e2e-servidor-v4'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');
-const salvar = () => { localStorage.setItem(KEY, JSON.stringify(servidor)); localStorage.setItem(KEY + '-lidos', JSON.stringify(lidos)); w.__servidor = servidor; };
+const conversas: Record<string, Record<string, string>> = JSON.parse(localStorage.getItem(KEY + '-conversas') ?? '{}');
+const salvar = () => {
+  localStorage.setItem(KEY, JSON.stringify(servidor)); localStorage.setItem(KEY + '-lidos', JSON.stringify(lidos));
+  localStorage.setItem(KEY + '-conversas', JSON.stringify(conversas)); w.__servidor = servidor;
+};
 const fotos = new Map<string, Blob>();
 const ouvintes = new Set<(s: Sessao | null) => void>();
 let sessao: Sessao | null = JSON.parse(sessionStorage.getItem('e2e-sessao') ?? 'null');
@@ -162,6 +194,8 @@ export function criarBackend(): Backend {
         perfis: servidor.perfis.filter(p => p.id === eu.id || p.status === 'ativo' || eu.papel === 'admin' || (eu.papel === 'resp' && p.loja_id === eu.loja_id)),
         eventos: servidor.eventos.filter(e => its.has(e.item_id)), fotos: servidor.fotos.filter(f => its.has(f.item_id)), followups: servidor.followups.filter(f => its.has(f.item_id)), ocorrencias: (servidor.ocorrencias ?? []).filter(o => its.has(o.item_id)),
         lidos: lidos[userId] ?? [],
+        mensagens: (servidor.mensagens ?? []).filter(m => { const v = servidor.visitas.find(x => x.id === m.visita_id); return !!v && participaVisita(eu, v, servidor); }),
+        conversas: conversas[userId] ?? {},
       };
     },
     async enviar(op: Op, foto?: Blob) {
@@ -172,6 +206,13 @@ export function criarBackend(): Backend {
         if (p?.vendedor_id !== sessao!.userId) throw new ErroEnvio('recusado', 'new row violates row-level security policy');
       }
       if (op.tipo === 'foto' && foto) fotos.set(op.foto.caminho, foto);
+      if (op.tipo === 'conversa_lida') { conversas[sessao!.userId] = aplicar({ ...dadosVazios(), conversas: conversas[sessao!.userId] ?? {} }, op).conversas; return salvar(); }
+      if (op.tipo === 'mensagem') {
+        const eu = servidor.perfis.find(p => p.id === sessao!.userId)!, v = servidor.visitas.find(x => x.id === op.mensagem.visita_id);
+        if (!v || !participaVisita(eu, v, servidor)) throw new ErroEnvio('recusado', 'new row violates row-level security policy');
+        if (op.mensagem.foto_caminho && foto) fotos.set(op.mensagem.foto_caminho, foto);
+        servidor = aplicar(servidor, { tipo: 'mensagem', mensagem: { ...op.mensagem, autor_id: eu.id, autor_nome: eu.nome } }); return salvar();
+      }
       servidor = aplicar(servidor, op); salvar();
     },
     async baixarFoto(caminho) { rede(); const b = fotos.get(caminho); if (!b) throw new Error('sem foto'); return b; },

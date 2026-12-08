@@ -145,6 +145,18 @@ export interface Visita {
   criado_em: string;
 }
 
+/** Mensagem da conversa de uma visita (texto, foto ou resposta pronta). */
+export interface Mensagem {
+  id: string;
+  visita_id: string;
+  autor_id: string;
+  autor_nome: string;
+  texto: string;
+  foto_caminho: string | null;
+  rapida: boolean;
+  criado_em: string;
+}
+
 /** Tudo que o aparelho guarda para funcionar sem internet. */
 export interface Dados {
   lojas: Loja[];
@@ -163,10 +175,12 @@ export interface Dados {
   regioes: Regiao[];
   visitas: Visita[];
   logistica: ConfigLogistica | null;
+  mensagens: Mensagem[];
+  conversas: Record<string, string>;  // visita → até quando eu li a conversa
 }
 
 export const dadosVazios = (): Dados => ({
-  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [], carros: [], regioes: [], visitas: [], logistica: null,
+  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [], carros: [], regioes: [], visitas: [], logistica: null, mensagens: [], conversas: {},
 });
 
 export const PAPEIS: Record<Papel, string> = {

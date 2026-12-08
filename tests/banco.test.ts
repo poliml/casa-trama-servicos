@@ -9,7 +9,7 @@ const REG_CENTRO = '50000000-0000-0000-0000-000000000001';
 const REG_LONGE = '50000000-0000-0000-0000-000000000002';
 
 const db = new PGlite();
-const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql', '0005_agenda_carros.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
+const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql', '0005_agenda_carros.sql', '0006_chat_visitas.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 const U = {
   admin: '00000000-0000-0000-0000-000000000001',
@@ -183,6 +183,50 @@ describe('agenda com limite de tempo dos carros', () => {
         expect(app).toBe(banco);
       }
     }
+  });
+});
+
+describe('conversa por visita', () => {
+  const dia = new Date(Date.now() + 86_400_000 * 3).toISOString().slice(0, 10);
+  let vid = '';
+  let carro = '';
+  const enviar = (u: string, texto: string, extra = '') =>
+    como(u, () => db.query(`insert into mensagens (id, visita_id, texto${extra ? ', autor_id' : ''}) values ($1, $2, $3${extra ? ', $4' : ''})`, extra ? [uuid(), vid, texto, extra] : [uuid(), vid, texto]));
+  const ler = async (u: string) => (await como(u, () => db.query<{ texto: string; autor_nome: string }>(`select texto, autor_nome from mensagens where visita_id = $1 order by criado_em, id`, [vid]))).rows;
+  it('quem marcou, o motorista do carro e a loja conversam; o nome vem do perfil', async () => {
+    vid = uuid();
+    carro = (await como(U.ana, async () => (await db.query<{ c: string }>(`select reservar_visita($1::jsonb, null) c`, [JSON.stringify({ id: vid, tipo: 'coleta', cliente_nome: 'Cli', endereco: 'Rua B, 2', data: dia, turno: 'tarde', regiao_id: REG_CENTRO })])).rows[0].c));
+    await db.query(`update carros set motorista_id = $1 where id = $2`, [U.mot, carro]);
+    await enviar(U.ana, 'Cliente pediu para ligar antes');
+    await enviar(U.mot, 'Cheguei');
+    await enviar(U.func, 'Ok');
+    await enviar(U.respCentro, 'Combinado');
+    expect((await ler(U.ana)).map(m => m.autor_nome)).toEqual(['Ana', 'Rafael', 'João', 'Rita']);
+    expect((await ler(U.mot)).length).toBe(4);
+    expect((await ler(U.admin)).length).toBe(4);
+  });
+  it('quem não participa não lê nem escreve; ninguém fala em nome de outro', async () => {
+    expect((await ler(U.bruno)).length).toBe(0);
+    expect((await ler(U.respJardins)).length).toBe(0);
+    await falha(enviar(U.bruno, 'oi'));
+    await falha(enviar(U.respJardins, 'oi'));
+    await falha(enviar(U.ana, 'sou o Rafael', U.mot));
+    await falha(enviar(U.ana, '   '));
+    // outro motorista no carro: o Rafael sai da conversa
+    await db.query(`update carros set motorista_id = $1 where id = $2`, [U.admin, carro]);
+    expect((await ler(U.mot)).length).toBe(0);
+    await db.query(`update carros set motorista_id = null where id = $1`, [carro]);
+    expect((await ler(U.mot)).length).toBe(4);
+  });
+  it('mensagem não muda nem some; cada um marca só a própria leitura', async () => {
+    await como(U.ana, () => db.query(`update mensagens set texto = 'x'`));
+    await como(U.ana, () => db.query(`delete from mensagens`));
+    expect((await ler(U.admin)).map(m => m.texto)).not.toContain('x');
+    expect((await ler(U.admin)).length).toBe(4);
+    await como(U.mot, () => db.query(`insert into conversas_lidas (visita_id) values ($1) on conflict (user_id, visita_id) do update set lido_em = now()`, [vid]));
+    await falha(como(U.ana, () => db.query(`insert into conversas_lidas (user_id, visita_id) values ($1, $2)`, [U.mot, vid])));
+    await falha(como(U.bruno, () => db.query(`insert into conversas_lidas (visita_id) values ($1)`, [vid])));
+    expect((await como(U.ana, () => db.query(`select * from conversas_lidas`))).rows.length).toBe(0);
   });
 });
 

@@ -247,7 +247,7 @@ with sync_playwright() as p:
     ctx, pg = nova_pagina(b)
     entrar(pg, 'joao')
     # um item em serviço numa empresa externa, num pedido da loja dele
-    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v3'));
+    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v4'));
       const it = s.itens.find(i => i.etapa === 'servico' && !i.interno && s.pedidos.find(p => p.id === i.pedido_id).loja_id === 'centro');
       return s.pedidos.find(p => p.id === it.pedido_id).numero; }""")
     pg.locator('.abas').get_by_role('button', name='Pedidos').click()
@@ -290,7 +290,7 @@ with sync_playwright() as p:
 
     # 8. agenda com limite dos carros e rota do dia
     ctx, pg = nova_pagina(b)
-    pg.add_init_script("localStorage.removeItem('e2e-servidor-v3')")  # agenda de exemplo nova
+    pg.add_init_script("localStorage.removeItem('e2e-servidor-v4')")  # agenda de exemplo nova
     entrar(pg, 'ana')
     pg.locator('.abas').get_by_role('button', name='Agenda').click()
     expect(pg.get_by_role('heading', name='Agenda', exact=True)).to_be_visible()
@@ -351,6 +351,59 @@ with sync_playwright() as p:
     pg.locator('.parada.marcada').first.get_by_role('button', name='Feita').click()
     pg.screenshot(path=f'{SHOTS}/rota-motorista.png', full_page=True); sem_transbordo(pg, 'rota do motorista')
     print('8c motorista vê a rota e confirma parada ok')
+    ctx.close()
+
+    # 9. conversa por visita: vendedora e motorista, com resposta pronta, foto e sem internet
+    ctx, pg = nova_pagina(b)
+    entrar(pg, 'ana')
+    aba = pg.locator('.abas').get_by_role('button', name='Agenda')
+    expect(aba.locator('.selo')).to_be_visible()  # mensagem nova do motorista
+    aba.click()
+    novas = pg.locator('.mensagens-novas')
+    expect(novas).to_be_visible()
+    pg.screenshot(path=f'{SHOTS}/conversa-aviso.png', full_page=False)
+    cliente = novas.locator('.linha-nova strong').first.inner_text()
+    total = int(aba.locator('.selo').inner_text()); desta = int(novas.locator('.linha-nova .selo-inline').first.inner_text())
+    novas.locator('.linha-nova').first.click()
+    jan = pg.get_by_role('dialog', name=f'Conversa · {cliente}')
+    expect(jan).to_be_visible()
+    expect(jan.locator('.balao:not(.meu)').first).to_contain_text('Rafael')
+    if total == desta: expect(aba.locator('.selo')).to_have_count(0)  # abriu: ficou lida
+    else: expect(aba.locator('.selo')).to_have_text(str(total - desta))
+    jan.get_by_role('button', name='Cliente confirmou').click()
+    jan.get_by_label('Mensagem').fill('Portão azul, pode tocar o interfone 12')
+    jan.get_by_role('button', name='Enviar').click()
+    expect(jan.locator('.balao.meu').last).to_contain_text('Portão azul')
+    with pg.expect_file_chooser() as fc: jan.get_by_role('button', name='Foto da galeria').click()
+    fc.value.set_files(files=[{'name': 'tapete.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg((90, 140, 200))}])
+    expect(jan.locator('.balao.meu img.foto')).to_have_count(1)
+    # sem internet: a mensagem fica na fila e sobe depois
+    pg.evaluate('window.__offline = true'); ctx.set_offline(True)
+    jan.get_by_label('Mensagem').fill('Mensagem sem internet')
+    jan.get_by_role('button', name='Enviar').click()
+    expect(jan.locator('.balao.meu').last).to_contain_text('enviando…')
+    pg.evaluate('window.__offline = false'); ctx.set_offline(False)
+    pg.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(jan.locator('.balao.meu').last).not_to_contain_text('enviando…', timeout=10000)
+    pg.screenshot(path=f'{SHOTS}/conversa-vendedora.png', full_page=False); sem_transbordo(pg, 'conversa')
+    pg.keyboard.press('Escape')
+    print('9a vendedora conversa com o motorista ok')
+
+    # o motorista (mesmo aparelho, outra conta) vê o aviso e responde
+    pg.evaluate("sessionStorage.clear()")
+    entrar(pg, 'rafael')
+    aba = pg.locator('.abas').get_by_role('button', name='Rota')
+    expect(aba.locator('.selo')).to_be_visible()
+    aba.click()
+    pg.locator('.mensagens-novas .linha-nova', has_text=cliente).click()
+    jan = pg.get_by_role('dialog', name=f'Conversa · {cliente}')
+    expect(jan.get_by_text('Mensagem sem internet')).to_be_visible()
+    expect(jan.locator('.balao:not(.meu) img.foto')).to_have_count(1)
+    jan.get_by_role('button', name='A caminho').click()
+    expect(jan.locator('.balao.meu').last).to_contain_text('A caminho')
+    pg.screenshot(path=f'{SHOTS}/conversa-motorista.png', full_page=False)
+    pg.keyboard.press('Escape')
+    print('9b motorista responde ok')
     ctx.close()
     b.close()
 

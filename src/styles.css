@@ -222,3 +222,23 @@ textarea.entrada { min-height: 84px; resize: vertical; }
 .parada .obs { white-space: pre-line; background: var(--surface-2); border-radius: 10px; padding: 6px 10px; }
 .acoes-parada { flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .acoes-parada .btn { min-height: 38px; padding: 0 12px; font-size: 14px; }
+
+/* conversa da visita */
+.botao-conversa { position: relative; }
+.selo-inline { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; margin-left: 4px; }
+.conversa { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; min-height: 120px; overflow-y: auto; padding: 4px 2px; }
+.conversa-vazia { padding: 18px 4px; }
+.balao { align-self: flex-start; max-width: 82%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--neutral-100); font-size: 15px; }
+.balao.meu { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--accent-100); }
+.balao.rapida > .quebra { font-weight: 600; }
+.balao .foto { width: 220px; max-width: 100%; height: 160px; }
+.balao img.foto { height: auto; max-height: 280px; }
+.balao-autor { font-size: 12px; font-weight: 700; color: var(--accent-700); }
+.balao-hora { align-self: flex-end; font-size: 11px; color: #8a7f73; }
+.respostas { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.respostas .chip { white-space: nowrap; min-height: 34px; font-size: 13px; }
+.conversa-envio { gap: 6px; flex-wrap: nowrap; }
+.conversa-envio .entrada { flex: 1; min-width: 0; }
+.icone-so { padding: 0 10px; min-width: 42px; }
+.mensagens-novas { display: flex; flex-direction: column; gap: 6px; }
+.linha-nova { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--line); padding: 8px 0 2px; cursor: pointer; font: inherit; color: inherit; }

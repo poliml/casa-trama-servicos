@@ -133,6 +133,16 @@ export function infoItem(item: Item, pedido: Pedido, eventos: Evento[], followup
   };
 }
 
+/** Onde está cada item em aberto: cada um fica em exatamente um destes lugares (null = entregue ou cancelado). */
+export type Lugar = 'retirada' | 'loja' | 'empresa' | 'prontos';
+export function lugarDoItem(x: { item: Pick<Item, 'etapa' | 'interno'>; info: Pick<InfoItem, 'pronto'> }): Lugar | null {
+  const e = x.item.etapa;
+  if (e === 'entregue' || e === 'cancelado') return null;
+  if (e === 'retirada') return 'retirada';
+  if (x.info.pronto) return 'prontos';            // recebido na loja, ou pronto quando o serviço é da própria loja
+  return x.item.interno ? 'loja' : 'empresa';     // na terceirizada inclui o pronto lá esperando a loja buscar
+}
+
 /** Quem pode cancelar um item. */
 export const podeCancelar = (item: Item, pedido: Pedido, eu: Perfil | null) =>
   !!eu && !['entregue', 'cancelado'].includes(item.etapa)

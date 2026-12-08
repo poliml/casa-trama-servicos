@@ -1,27 +1,25 @@
 import { useState } from 'react';
 import { useApp } from '../../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../../domain/exportar';
-import { DIA, fimDoDia, fmtCurta, fmtData, fmtDia, hojeISO, pedidosVisiveis, tituloItem } from '../../domain/regras';
+import { DIA, fimDoDia, fmtCurta, fmtData, fmtDia, hojeISO, lugarDoItem, pedidosVisiveis, tituloItem } from '../../domain/regras';
 import { ETAPAS, type Perfil } from '../../domain/tipos';
 import { Chips, Icone, PilulaSinc, Rolagem, useNav, useToast, Vazio } from '../comum';
 import { classeEtapa, completar, type ItemCompleto } from '../itens';
 
-type Filtro = 'andamento' | 'retirada' | 'empresa' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
+type Filtro = 'andamento' | 'retirada' | 'loja' | 'empresa' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
 type Chegada = 'todas' | 'motorista' | 'loja';
 const CHEGADA: Record<Chegada, string> = { todas: 'Todas', motorista: 'Coletado na casa', loja: 'Trazido pelo cliente' };
 /** Situação de cada item (o filtro vale item a item: um pedido aparece se algum item bater). */
 const naSituacao = (x: ItemCompleto, f: Filtro) => {
   const e = x.item.etapa;
-  if (f === 'andamento') return !['entregue', 'cancelado'].includes(e);
-  if (f === 'retirada') return e === 'retirada';
-  if (f === 'empresa') return !x.item.interno && ['enviado', 'servico', 'pronto'].includes(e); // inclui os prontos lá esperando a loja buscar
-  if (f === 'prontos') return x.info.pronto;
+  if (f === 'andamento') return lugarDoItem(x) !== null;
+  if (f === 'retirada' || f === 'loja' || f === 'empresa' || f === 'prontos') return lugarDoItem(x) === f;
   if (f === 'atrasados') return x.info.atrasado;
   if (f === 'entregues') return e === 'entregue';
   return true;
 };
 type Periodo = 'tudo' | 'hoje' | '7d' | '30d' | 'mes' | 'outro';
-const SITUACAO: Record<Filtro, string> = { andamento: 'Em andamento', retirada: 'Aguardando coleta', empresa: 'Na empresa terceirizada', prontos: 'Prontos', atrasados: 'Atrasados', entregues: 'Entregues', todos: 'Todas' };
+const SITUACAO: Record<Filtro, string> = { andamento: 'Todos em aberto', retirada: 'Aguardando coleta', loja: 'Na loja', empresa: 'Na terceirizada', prontos: 'Pronto para entrega', atrasados: 'Atrasados', entregues: 'Entregues', todos: 'Todas' };
 const PERIODOS: { v: Periodo; t: string }[] = [{ v: 'tudo', t: 'Tudo' }, { v: 'hoje', t: 'Hoje' }, { v: '7d', t: '7 dias' }, { v: '30d', t: '30 dias' }, { v: 'mes', t: 'Este mês' }, { v: 'outro', t: 'Escolher datas' }];
 const inicioDoDia = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
 
@@ -114,8 +112,9 @@ export function Pedidos({ eu }: { eu: Perfil }) {
         { rotulo: 'Pedidos', valor: cartoes.length },
         { rotulo: 'Itens', valor: ls.length },
         { rotulo: 'Aguardando coleta', valor: conta(x => naSituacao(x, 'retirada')) },
+        { rotulo: 'Na loja', valor: conta(x => naSituacao(x, 'loja')) },
         { rotulo: 'Na terceirizada', valor: conta(x => naSituacao(x, 'empresa')) },
-        { rotulo: 'Prontos p/ o cliente', valor: conta(x => x.info.pronto) },
+        { rotulo: 'Pronto para entrega', valor: conta(x => naSituacao(x, 'prontos')) },
         { rotulo: 'Atrasados', valor: conta(x => x.info.atrasado), destaque: true },
         { rotulo: 'Entregues', valor: conta(x => x.item.etapa === 'entregue') },
       ],
@@ -160,7 +159,7 @@ export function Pedidos({ eu }: { eu: Perfil }) {
         {admin && <div className="periodo"><span className="pequeno mudo">Loja</span><Chips rotulo="Loja" opcoes={[{ v: 'todas', t: 'Todas' }, ...dados.lojas.map(l => ({ v: l.id, t: l.curto }))]} valor={loja} aoMudar={setLoja} /></div>}
         <div className="periodo">
           <span className="pequeno mudo">Situação</span>
-          <Chips<Filtro> rotulo="Situação" opcoes={[{ v: 'andamento', t: 'Em andamento' }, { v: 'retirada', t: 'Aguardando coleta' }, { v: 'empresa', t: 'Na empresa terceirizada' }, { v: 'prontos', t: 'Prontos' }, { v: 'atrasados', t: 'Atrasados' }, { v: 'entregues', t: 'Entregues' }, { v: 'todos', t: 'Todos' }]} valor={filtro} aoMudar={setFiltro} />
+          <Chips<Filtro> rotulo="Situação" opcoes={[{ v: 'andamento', t: 'Todos em aberto' }, { v: 'retirada', t: 'Aguardando coleta' }, { v: 'loja', t: 'Na loja' }, { v: 'empresa', t: 'Na terceirizada' }, { v: 'prontos', t: 'Pronto para entrega' }, { v: 'atrasados', t: 'Atrasados' }, { v: 'entregues', t: 'Entregues' }, { v: 'todos', t: 'Todos' }]} valor={filtro} aoMudar={setFiltro} />
         </div>
         <div className="periodo">
           <span className="pequeno mudo">Como chegou</span>

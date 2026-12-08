@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { avisosPara, naoLidos } from '../src/domain/avisos';
 import { csv, planilhaXlsx, relatorioPdf, tabelaPdf } from '../src/domain/exportar';
 import { indicadores } from '../src/domain/indicadores';
-import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, podeFotografar, somaPrazo , proximoNumeroInterno } from '../src/domain/regras';
+import { DIA, etapaAtual, etapasDoItem, infoItem, podeFollowup, podeFotografar, lugarDoItem, somaPrazo , proximoNumeroInterno } from '../src/domain/regras';
 import { aplicar } from '../src/data/ops';
 import { dadosVazios, type Dados, type Evento, type Item, type Pedido, type Perfil } from '../src/domain/tipos';
 
@@ -60,6 +60,18 @@ describe('atraso e follow-up', () => {
     expect(coleta.acao).toBe('Tirar fotos e confirmar coleta');
     expect(coleta.proxima).toBe('enviado');
     expect(coleta.inicio).toBeNull(); // o prazo só conta depois da coleta
+  });
+  it('cada item em aberto fica em um só lugar', () => {
+    const lugar = (etapa: Item['etapa'], interno = false, pronto = false) => lugarDoItem({ item: { etapa, interno }, info: { pronto } });
+    expect(lugar('retirada')).toBe('retirada');
+    expect(lugar('enviado')).toBe('empresa');
+    expect(lugar('servico')).toBe('empresa');
+    expect(lugar('pronto')).toBe('empresa');
+    expect(lugar('recebido', false, true)).toBe('prontos');
+    expect(lugar('servico', true)).toBe('loja');
+    expect(lugar('pronto', true, true)).toBe('prontos');
+    expect(lugar('entregue')).toBeNull();
+    expect(lugar('cancelado')).toBeNull();
   });
   it('fotos são do funcionário, não do vendedor', () => {
     expect(podeFotografar(pedido, joao)).toBe(true);

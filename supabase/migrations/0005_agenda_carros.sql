@@ -237,7 +237,13 @@ end
 $$;
 
 revoke execute on function privado.perna(uuid, boolean, uuid, boolean, logistica_config), privado.tempo_turno(uuid, date, turno, uuid, int) from public;
+-- no Supabase as funções novas também ganham permissão direta para anon: tira
 revoke execute on function reservar_visita(jsonb, text), mudar_visita(uuid, situacao_visita, text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function reservar_visita(jsonb, text), mudar_visita(uuid, situacao_visita, text) from anon;
+  end if;
+end $$;
 grant execute on function reservar_visita(jsonb, text), mudar_visita(uuid, situacao_visita, text) to authenticated;
 
 do $$

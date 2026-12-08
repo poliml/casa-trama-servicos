@@ -109,15 +109,17 @@ export type SituacaoVisita = 'marcada' | 'feita' | 'ausente' | 'cancelada';
 /** Carro da logística: capacidade em minutos por turno (visitas + estrada). */
 export interface Carro { id: string; nome: string; motorista_id: string | null; min_manha: number; min_tarde: number; ativo: boolean }
 
-/** Base de onde os carros saem e para onde voltam, e o tempo de cada tipo de visita. */
+/** Região de bairros, com o tempo de carro da base até lá (sem API de mapa). */
+export interface Regiao { id: string; nome: string; min_base: number; ativo: boolean }
+
+/** Base de onde os carros saem e para onde voltam, e os tempos padrão. */
 export interface ConfigLogistica {
   base_end: string;
-  base_lat: number | null;
-  base_lng: number | null;
   min_coleta: number;
   min_entrega: number;
   min_home_test: number;
-  velocidade_kmh: number;
+  min_mesma_regiao: number;  // estrada entre duas paradas da mesma região
+  min_sem_regiao: number;    // estrada de/para uma parada sem região
   inicio_manha: string; // HH:MM
   inicio_tarde: string; // HH:MM
 }
@@ -130,8 +132,7 @@ export interface Visita {
   cliente_nome: string;
   cliente_tel: string;
   endereco: string;
-  lat: number | null;
-  lng: number | null;
+  regiao_id: string | null;
   data: string;           // AAAA-MM-DD
   turno: Turno;
   carro_id: string;
@@ -159,12 +160,13 @@ export interface Dados {
   ocorrencias: Ocorrencia[];
   lidos: string[];
   carros: Carro[];
+  regioes: Regiao[];
   visitas: Visita[];
   logistica: ConfigLogistica | null;
 }
 
 export const dadosVazios = (): Dados => ({
-  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [], carros: [], visitas: [], logistica: null,
+  lojas: [], perfis: [], servicos: [], empresas: [], ofertas: [], pedidos: [], itens: [], eventos: [], fotos: [], followups: [], ocorrencias: [], lidos: [], carros: [], regioes: [], visitas: [], logistica: null,
 });
 
 export const PAPEIS: Record<Papel, string> = {

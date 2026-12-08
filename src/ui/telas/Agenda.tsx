@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { MAPA_LIGADO } from '../../data/mapa';
 import { app, uid, useApp } from '../../data/sincronizacao';
 import {
-  CONFIG_PADRAO, duracaoDo, escolherCarro, fmtMin, horario, linkGoogleMaps, linkWaze, montarRota, ocupa, PERNA_SEM_MAPA, vagas, visitasDoTurno, type Vaga,
+  CONFIG_PADRAO, duracaoDo, escolherCarro, fmtMin, horario, linkGoogleMaps, linkWaze, montarRota, ocupa, vagas, visitasDoTurno, type Vaga,
 } from '../../domain/agenda';
 import { fmtDia, hojeISO, pedidosVisiveis } from '../../domain/regras';
 import {
-  SITUACOES_VISITA, TIPOS_VISITA, TURNOS, type Carro, type ConfigLogistica, type Perfil, type SituacaoVisita, type TipoVisita, type Turno, type Visita,
+  SITUACOES_VISITA, TIPOS_VISITA, TURNOS, type Carro, type ConfigLogistica, type Regiao, type Perfil, type SituacaoVisita, type TipoVisita, type Turno, type Visita,
 } from '../../domain/tipos';
 import { Campo, Chips, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 
@@ -49,9 +48,8 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
   const [nome, setNome] = useState(antiga?.cliente_nome ?? '');
   const [tel, setTel] = useState(antiga?.cliente_tel ?? '');
   const [end, setEnd] = useState(antiga?.endereco ?? '');
-  const [ponto, setPonto] = useState<{ lat: number; lng: number; nome: string } | null>(antiga?.lat != null && antiga.lng != null ? { lat: antiga.lat, lng: antiga.lng, nome: antiga.endereco } : null);
-  const [conferido, setConferido] = useState<string | null>(antiga ? antiga.endereco : null); // endereço já consultado no mapa
-  const [buscando, setBuscando] = useState(false);
+  const [regiao, setRegiao] = useState(antiga?.regiao_id ?? '');
+  const regioes = dados.regioes.filter(r => r.ativo || r.id === regiao).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const [data, setData] = useState(antiga && antiga.data >= hoje ? antiga.data : hoje);
   const [turno, setTurno] = useState<Turno | ''>('');
   const [encaixe, setEncaixe] = useState('');
@@ -70,23 +68,10 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
   const escolherPedido = (id: string) => {
     setPedidoId(id);
     const p = dados.pedidos.find(x => x.id === id);
-    if (p) { setNome(p.cliente_nome); setTel(p.cliente_tel); setEnd(p.cliente_end); setLoja(p.loja_id); setPonto(null); setConferido(null); }
+    if (p) { setNome(p.cliente_nome); setTel(p.cliente_tel); setEnd(p.cliente_end); setLoja(p.loja_id); }
   };
 
-  const conferir = async (texto = end): Promise<typeof ponto> => {
-    if (texto.trim().length < 5) { setErro('Escreva o endereço com rua, número e cidade.'); return null; }
-    setBuscando(true); setErro('');
-    try {
-      const r = await app.backend.geocodificar(texto);
-      setPonto(r); setConferido(texto);
-      return r;
-    } catch (e) {
-      setErro((e as Error).message || 'Não deu para consultar o mapa agora.');
-      return null;
-    } finally { setBuscando(false); }
-  };
-
-  const nova = { lat: ponto?.lat ?? null, lng: ponto?.lng ?? null, duracao_min: duracaoDo(tipo, cfg) };
+  const nova = { regiao_id: regiao || null, duracao_min: duracaoDo(tipo, cfg) };
   const ignorando = antiga ? { ...dados, visitas: dados.visitas.filter(v => v.id !== antiga.id) } : dados; // remarcar no mesmo turno não conta a antiga
   const turnos = (['manha', 'tarde'] as Turno[]).map(t => {
     const vs = vagas(ignorando, data, t, nova);
@@ -104,11 +89,9 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
     if (!online) return setErro('Sem internet. Marcar visita precisa de conexão para conferir a vaga.');
     setSalvando(true);
     try {
-      let p = ponto;
-      if (MAPA_LIGADO && conferido !== end) p = await conferir(end); // confere no mapa antes de reservar, se ainda não conferiu
       await app.reservarVisita({
         id: uid(), tipo, pedido_id: tipo === 'home_test' ? null : pedidoId || null, loja_id: loja, cliente_nome: nome.trim(), cliente_tel: tel.trim(), endereco: end.trim(),
-        lat: p?.lat ?? null, lng: p?.lng ?? null, data, turno, duracao_min: duracaoDo(tipo, cfg), situacao: 'marcada', obs: obs.trim(),
+        regiao_id: regiao || null, data, turno, duracao_min: duracaoDo(tipo, cfg), situacao: 'marcada', obs: obs.trim(),
         encaixe_motivo: lotado ? encaixe.trim() : null, criado_por: eu.id, criado_por_nome: eu.nome, criado_em: new Date().toISOString(),
       }, lotado ? encaixe.trim() : null);
       if (antiga) await app.executar({ tipo: 'visita_situacao', id: antiga.id, situacao: 'cancelada', nota: `remarcada para ${fmtDia(data)} (${TURNOS[turno].toLowerCase()})`, por_nome: eu.nome });
@@ -138,13 +121,13 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
         <Campo rotulo="Telefone"><input className="entrada" inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} aria-label="Telefone do cliente" /></Campo>
       </div>
       <Campo rotulo="Endereço" ajuda="Rua, número, bairro e cidade.">
-        <input className="entrada" value={end} onChange={e => { setEnd(e.target.value); setPonto(null); setConferido(null); }} aria-label="Endereço" />
-        {MAPA_LIGADO && <div className="linha">
-          <button type="button" className="btn btn-secundario" onClick={() => void conferir()} disabled={buscando || !end.trim()}><Icone nome="mapa" tam={16} />{buscando ? 'Procurando…' : 'Conferir no mapa'}</button>
-        </div>}
-        {MAPA_LIGADO && conferido === end && (ponto
-          ? <span className="pequeno ok-texto">Achado no mapa: {ponto.nome}</span>
-          : <span className="pequeno erro">O mapa não achou este endereço. Confira a escrita; se marcar assim, a estrada é estimada em {PERNA_SEM_MAPA} min por trecho.</span>)}
+        <input className="entrada" value={end} onChange={e => setEnd(e.target.value)} aria-label="Endereço" />
+      </Campo>
+      <Campo rotulo="Região" ajuda={regiao ? `Estrada estimada: ${fmtMin(dados.regioes.find(r => r.id === regiao)?.min_base ?? cfg.min_sem_regiao)} da base até lá.` : `Sem região, cada trecho conta ${cfg.min_sem_regiao} min de estrada.`}>
+        <select className="entrada" value={regiao} onChange={e => setRegiao(e.target.value)} aria-label="Região">
+          <option value="">Não sei / outra</option>
+          {regioes.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
+        </select>
       </Campo>
       <Campo rotulo="Dia">
         <input type="date" className="entrada" value={data} min={hoje} onChange={e => { setData(e.target.value); setTurno(''); }} aria-label="Dia da visita" />
@@ -187,34 +170,27 @@ function Configurar({ aoFechar }: { aoFechar: () => void }) {
   const toast = useToast();
   const [cfg, setCfg] = useState<ConfigLogistica>(dados.logistica ?? CONFIG_PADRAO);
   const [carros, setCarros] = useState<Carro[]>(dados.carros.length ? dados.carros : []);
-  const [busca, setBusca] = useState<'' | 'buscando' | 'achou' | 'nao'>(cfg.base_lat != null ? 'achou' : '');
+  const [regioes, setRegioes] = useState<Regiao[]>(dados.regioes);
   const motoristas = dados.perfis.filter(p => p.papel === 'mot' && p.status === 'ativo');
   const num = (v: string, min = 1) => Math.max(min, parseInt(v, 10) || min);
-  const conferirBase = async () => {
-    setBusca('buscando');
-    try {
-      const r = await app.backend.geocodificar(cfg.base_end);
-      setCfg(c => ({ ...c, base_lat: r?.lat ?? null, base_lng: r?.lng ?? null }));
-      setBusca(r ? 'achou' : 'nao');
-    } catch { setBusca('nao'); }
-  };
   const salvar = async () => {
     await app.executar({ tipo: 'logistica', config: cfg });
     for (const c of carros) {
       const antes = dados.carros.find(x => x.id === c.id);
       if (JSON.stringify(antes) !== JSON.stringify(c)) await app.executar({ tipo: 'carro', carro: { ...c, nome: c.nome.trim() || 'Carro' } });
     }
+    for (const r of regioes) {
+      const antes = dados.regioes.find(x => x.id === r.id);
+      if (r.nome.trim() && JSON.stringify(antes) !== JSON.stringify(r)) await app.executar({ tipo: 'regiao', regiao: { ...r, nome: r.nome.trim() } });
+    }
     toast('Agenda configurada');
     aoFechar();
   };
   const muda = (id: string, p: Partial<Carro>) => setCarros(cs => cs.map(c => (c.id === id ? { ...c, ...p } : c)));
   return (
-    <Janela titulo="Base e carros" aoFechar={aoFechar}>
+    <Janela titulo="Base, carros e regiões" aoFechar={aoFechar}>
       <Campo rotulo="Endereço da base" ajuda="De onde os carros saem e para onde voltam.">
-        <input className="entrada" value={cfg.base_end} onChange={e => { setCfg({ ...cfg, base_end: e.target.value, base_lat: null, base_lng: null }); setBusca(''); }} aria-label="Endereço da base" />
-        {MAPA_LIGADO && <div className="linha"><button type="button" className="btn btn-secundario" onClick={() => void conferirBase()} disabled={!cfg.base_end.trim() || busca === 'buscando'}><Icone nome="mapa" tam={16} />{busca === 'buscando' ? 'Procurando…' : 'Conferir no mapa'}</button></div>}
-        {busca === 'achou' && <span className="pequeno ok-texto">Base marcada no mapa.</span>}
-        {busca === 'nao' && <span className="pequeno erro">O mapa não achou este endereço.</span>}
+        <input className="entrada" value={cfg.base_end} onChange={e => setCfg({ ...cfg, base_end: e.target.value })} aria-label="Endereço da base" />
       </Campo>
       <div className="duas">
         <Campo rotulo="Saída da manhã"><input type="time" className="entrada" value={cfg.inicio_manha} onChange={e => setCfg({ ...cfg, inicio_manha: e.target.value || '08:00' })} /></Campo>
@@ -224,8 +200,18 @@ function Configurar({ aoFechar }: { aoFechar: () => void }) {
         <Campo rotulo="Coleta (min)"><input className="entrada" inputMode="numeric" value={cfg.min_coleta} onChange={e => setCfg({ ...cfg, min_coleta: num(e.target.value) })} /></Campo>
         <Campo rotulo="Entrega (min)"><input className="entrada" inputMode="numeric" value={cfg.min_entrega} onChange={e => setCfg({ ...cfg, min_entrega: num(e.target.value) })} /></Campo>
         <Campo rotulo="Home test (min)"><input className="entrada" inputMode="numeric" value={cfg.min_home_test} onChange={e => setCfg({ ...cfg, min_home_test: num(e.target.value) })} /></Campo>
-        <Campo rotulo="Velocidade média (km/h)" ajuda="Na cidade, com trânsito."><input className="entrada" inputMode="numeric" value={cfg.velocidade_kmh} onChange={e => setCfg({ ...cfg, velocidade_kmh: Math.min(120, num(e.target.value, 5)) })} /></Campo>
+        <Campo rotulo="Entre paradas da mesma região (min)"><input className="entrada" inputMode="numeric" value={cfg.min_mesma_regiao} onChange={e => setCfg({ ...cfg, min_mesma_regiao: num(e.target.value, 0) })} /></Campo>
+        <Campo rotulo="Parada sem região (min)" ajuda="Estrada de ida e de volta quando o vendedor não escolhe a região."><input className="entrada" inputMode="numeric" value={cfg.min_sem_regiao} onChange={e => setCfg({ ...cfg, min_sem_regiao: num(e.target.value, 0) })} /></Campo>
       </div>
+      <h3>Regiões</h3>
+      <span className="pequeno mudo">Tempo de carro da base até cada região. Entre duas regiões diferentes, o app usa o maior dos dois tempos.</span>
+      {regioes.map(r => (
+        <div key={r.id} className="duas regiao-linha">
+          <Campo rotulo="Região"><input className="entrada" value={r.nome} onChange={e => setRegioes(rs => rs.map(x => (x.id === r.id ? { ...x, nome: e.target.value } : x)))} aria-label="Nome da região" /></Campo>
+          <Campo rotulo="Da base (min)"><input className="entrada" inputMode="numeric" value={r.min_base} onChange={e => setRegioes(rs => rs.map(x => (x.id === r.id ? { ...x, min_base: num(e.target.value) } : x)))} aria-label={`Minutos da base até ${r.nome}`} /></Campo>
+        </div>
+      ))}
+      <button type="button" className="link-avancada" onClick={() => setRegioes(rs => [...rs, { id: uid(), nome: '', min_base: 20, ativo: true }])}>Adicionar região</button>
       <h3>Carros</h3>
       {carros.map(c => (
         <div key={c.id} className="cartao" style={{ gap: 10 }}>
@@ -260,7 +246,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
   const toast = useToast();
   const cfg = dados.logistica ?? CONFIG_PADRAO;
   const todas = dados.visitas.filter(v => v.carro_id === carro.id && v.data === data && v.turno === turno);
-  const rota = montarRota(visitasDoTurno(dados, carro.id, data, turno), cfg);
+  const rota = montarRota(visitasDoTurno(dados, carro.id, data, turno), dados.regioes, cfg);
   const canceladas = todas.filter(v => !ocupa(v));
   const inicio = turno === 'manha' ? cfg.inicio_manha : cfg.inicio_tarde;
   const maps = linkGoogleMaps(rota, cfg);
@@ -285,7 +271,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
       {rota.paradas.length > 0 ? <>
         <span className="pequeno mudo">
           Saída {inicio} · volta à base por volta de {horario(inicio, rota.total)} · {fmtMin(rota.estrada)} de estrada
-          {rota.semMapa > 0 && ` · ${rota.semMapa} parada(s) sem localização: ${PERNA_SEM_MAPA} min de estrada cada`}
+          {rota.semRegiao > 0 && ` · ${rota.semRegiao} parada(s) sem região: ${cfg.min_sem_regiao} min de estrada cada trecho`}
         </span>
         <ol className="paradas">
           {rota.paradas.map((v, i) => {
@@ -300,7 +286,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
                     <span className="linha" style={{ gap: 6 }}><span className={classeTipo(v.tipo)}>{TIPOS_VISITA[v.tipo]}</span>{v.situacao !== 'marcada' && <span className={classeSituacao(v.situacao)}>{SITUACOES_VISITA[v.situacao]}</span>}</span>
                   </div>
                   <strong className="quebra">{v.cliente_nome}</strong>
-                  <span className="pequeno quebra">{v.endereco}</span>
+                  <span className="pequeno quebra">{v.endereco}{v.regiao_id ? <span className="mudo"> · {dados.regioes.find(r => r.id === v.regiao_id)?.nome}</span> : ''}</span>
                   <span className="pequeno mudo">{[loja, p ? `Pedido ${p.numero}` : '', `${v.duracao_min} min`, v.encaixe_motivo ? `Encaixe: ${v.encaixe_motivo}` : '', `marcado por ${v.criado_por_nome || '—'}`].filter(Boolean).join(' · ')}</span>
                   {v.obs && <span className="pequeno obs">{v.obs}</span>}
                   <div className="linha acoes-parada">
@@ -363,11 +349,11 @@ export function Agenda({ eu }: { eu: Perfil }) {
           </div>
         </div>
         {meus.length > 0 && <Chips rotulo="Carros" opcoes={[{ v: 'meu', t: 'Só o meu carro' }, { v: 'todos', t: 'Todos os carros' }]} valor={soMeu ? 'meu' : 'todos'} aoMudar={v => setSoMeu(v === 'meu')} />}
-        {eu.papel === 'admin' && <button type="button" className="link-avancada" onClick={() => setConfigurando(true)}>Base, carros e tempos de visita</button>}
-        {MAPA_LIGADO && cfg.base_lat == null && <div className="cartao destaque pequeno">A base dos carros ainda não está no mapa, então a estrada é estimada em {PERNA_SEM_MAPA} min por trecho. {eu.papel === 'admin' ? 'Configure em "Base, carros e tempos de visita".' : 'Peça ao administrador para configurar.'}</div>}
+        {eu.papel === 'admin' && <button type="button" className="link-avancada" onClick={() => setConfigurando(true)}>Base, carros e regiões</button>}
+        {!dados.regioes.length && <div className="cartao destaque pequeno">Nenhuma região cadastrada: cada trecho conta {cfg.min_sem_regiao} min de estrada. {eu.papel === 'admin' ? 'Cadastre as regiões em "Base, carros e regiões".' : 'Peça ao administrador para cadastrar as regiões.'}</div>}
       </div>
       <p className="pequeno mudo" style={{ marginTop: 14 }}>
-        {fmtDia(dia)} · {doDia.length} {doDia.length === 1 ? 'visita' : 'visitas'}. O limite de cada carro é o tempo do turno: visitas mais estrada, saindo da base e voltando. Turno lotado não aceita mais visitas.
+        {fmtDia(dia)} · {doDia.length} {doDia.length === 1 ? 'visita' : 'visitas'}. O limite de cada carro é o tempo do turno: visitas mais estrada (pela região), saindo da base e voltando. Turno lotado não aceita mais visitas.
       </p>
       {(['manha', 'tarde'] as Turno[]).map(t => {
         const vs = vagas(dados, dia, t);

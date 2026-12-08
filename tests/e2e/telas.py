@@ -247,7 +247,7 @@ with sync_playwright() as p:
     ctx, pg = nova_pagina(b)
     entrar(pg, 'joao')
     # um item em serviço numa empresa externa, num pedido da loja dele
-    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v2'));
+    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v3'));
       const it = s.itens.find(i => i.etapa === 'servico' && !i.interno && s.pedidos.find(p => p.id === i.pedido_id).loja_id === 'centro');
       return s.pedidos.find(p => p.id === it.pedido_id).numero; }""")
     pg.locator('.abas').get_by_role('button', name='Pedidos').click()
@@ -290,7 +290,7 @@ with sync_playwright() as p:
 
     # 8. agenda com limite dos carros e rota do dia
     ctx, pg = nova_pagina(b)
-    pg.add_init_script("localStorage.removeItem('e2e-servidor-v2')")  # agenda de exemplo nova
+    pg.add_init_script("localStorage.removeItem('e2e-servidor-v3')")  # agenda de exemplo nova
     entrar(pg, 'ana')
     pg.locator('.abas').get_by_role('button', name='Agenda').click()
     expect(pg.get_by_role('heading', name='Agenda', exact=True)).to_be_visible()
@@ -303,6 +303,8 @@ with sync_playwright() as p:
     jan.get_by_label('Telefone do cliente').fill('(11) 90000-1234')
     jan.get_by_label('Endereço').fill('Rua das Flores, 200 - São Paulo')
     expect(jan.get_by_role('button', name='Conferir no mapa')).to_have_count(0)  # sem API de mapa por enquanto
+    jan.get_by_label('Região').select_option(label='Zona Sul')
+    expect(jan.get_by_text('Estrada estimada: 30 min')).to_be_visible()
     amanha = pg.evaluate("(() => { const d = new Date(Date.now() + 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()")
     jan.get_by_label('Dia da visita').fill(amanha)
     # amanhã de manhã os dois carros estão cheios de home test: o turno aparece lotado e não dá para escolher
@@ -345,7 +347,7 @@ with sync_playwright() as p:
     expect(pg.get_by_role('heading', name='Minha rota')).to_be_visible()
     expect(pg.get_by_role('link', name='Abrir rota no Google Maps').first).to_be_visible()
     href = pg.get_by_role('link', name='Abrir rota no Google Maps').first.get_attribute('href')
-    assert 'google.com/maps/dir' in href and 'origin=-23.55' in href.replace('%2C', ','), href
+    assert 'google.com/maps/dir' in href and 'origin=Rua+da+Base' in href, href
     pg.locator('.parada.marcada').first.get_by_role('button', name='Feita').click()
     pg.screenshot(path=f'{SHOTS}/rota-motorista.png', full_page=True); sem_transbordo(pg, 'rota do motorista')
     print('8c motorista vê a rota e confirma parada ok')

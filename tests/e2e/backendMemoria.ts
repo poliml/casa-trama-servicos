@@ -13,9 +13,17 @@ const SENHA = 'senha-de-teste-e2e';
 const w = window as unknown as { __offline?: boolean; __servidor?: Dados };
 
 // Bairros fictícios em volta da base, para a agenda de exemplo ter regiões diferentes.
-const BAIRROS: [string, number, number][] = [
-  ['Parque das Flores', 0.035, 0.02], ['Vila Nova', -0.03, 0.025], ['Jardim Aurora', 0.05, -0.04], ['Bairro Alto', -0.045, -0.03], ['Centro', 0.005, 0.004],
-  ['Vila Serena', 0.02, 0.06], ['Recanto Verde', -0.06, 0.05], ['Jardim do Lago', 0.065, 0.045], ['Morada do Sol', -0.02, -0.065], ['Alto da Colina', 0.04, -0.07],
+const REGIOES = [
+  { id: 'e0000000-0000-4000-8000-000000000001', nome: 'Centro', min_base: 10, ativo: true },
+  { id: 'e0000000-0000-4000-8000-000000000002', nome: 'Zona Norte', min_base: 25, ativo: true },
+  { id: 'e0000000-0000-4000-8000-000000000003', nome: 'Zona Sul', min_base: 30, ativo: true },
+  { id: 'e0000000-0000-4000-8000-000000000004', nome: 'Zona Leste', min_base: 35, ativo: true },
+  { id: 'e0000000-0000-4000-8000-000000000005', nome: 'Zona Oeste', min_base: 20, ativo: true },
+];
+// bairro fictício → índice da região
+const BAIRROS: [string, number][] = [
+  ['Parque das Flores', 1], ['Vila Nova', 2], ['Jardim Aurora', 3], ['Bairro Alto', 1], ['Centro', 0],
+  ['Vila Serena', 4], ['Recanto Verde', 2], ['Jardim do Lago', 3], ['Morada do Sol', 4], ['Alto da Colina', 0],
 ];
 const RUAS = ['Rua das Acácias', 'Rua dos Ipês', 'Av. das Palmeiras', 'Rua das Hortênsias', 'Rua dos Jasmins', 'Rua das Violetas', 'Av. Brasil', 'Rua do Bosque', 'Rua da Paz', 'Alameda dos Pinheiros'];
 const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo Nunes', 'Fernanda Lima', 'Gustavo Rocha', 'Juliana Prado', 'Marcelo Dias', 'Beatriz Faria',
@@ -25,15 +33,16 @@ const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo N
  * Agenda de exemplo: dois carros e uma semana de coletas, entregas e home tests,
  * em bairros fictícios. Amanhã de manhã fica lotado de propósito (testes de tela).
  */
-function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'visitas' | 'logistica'> {
-  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - Centro', base_lat: -23.55, base_lng: -46.63 };
+function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' | 'logistica'> {
+  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - Centro' };
+  const regioes = REGIOES;
   const mot = d.perfis.find(p => p.papel === 'mot');
   const vends = d.perfis.filter(p => p.papel === 'vend' && p.status === 'ativo');
   const carros = [
     { id: 'c0000000-0000-4000-8000-000000000001', nome: 'Carro 1', motorista_id: mot?.id ?? null, min_manha: 240, min_tarde: 240, ativo: true },
     { id: 'c0000000-0000-4000-8000-000000000002', nome: 'Carro 2', motorista_id: null, min_manha: 240, min_tarde: 240, ativo: true },
   ];
-  const base: Dados = { ...d, carros, visitas: [], logistica };
+  const base: Dados = { ...d, carros, regioes, visitas: [], logistica };
   const peds = d.pedidos.filter(p => p.logistica === 'motorista');
   // [dia a partir de hoje, turno, tipos]: c = coleta, e = entrega, h = home test
   const plano: [number, Turno, string][] = [
@@ -51,10 +60,10 @@ function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'visitas' | 'logistica
     for (const letra of tipos) {
       const i = n++;
       const tipo = tipoDe[letra];
-      const [bairro, dLat, dLng] = BAIRROS[(i * 7) % BAIRROS.length];
+      const [bairro, r] = BAIRROS[(i * 7) % BAIRROS.length];
       const p = tipo === 'home_test' ? undefined : peds[i % Math.max(1, peds.length)];
       const vend = vends[i % Math.max(1, vends.length)];
-      const pt = { lat: -23.55 + dLat + ((i % 5) - 2) * 0.004, lng: -46.63 + dLng + ((i % 3) - 1) * 0.004 };
+      const pt = { regiao_id: i % 11 === 10 ? null : regioes[r].id }; // de vez em quando, uma sem região
       const nova = { ...pt, duracao_min: duracaoDo(tipo, logistica) };
       const vaga = escolherCarro(vagas(base, data, turno, nova), true)!;
       base.visitas.push({
@@ -69,7 +78,7 @@ function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'visitas' | 'logistica
       });
     }
   }
-  return { carros, visitas: base.visitas, logistica };
+  return { carros, regioes, visitas: base.visitas, logistica };
 }
 
 function montar(): Dados {
@@ -92,7 +101,7 @@ function montarComAgenda(): Dados {
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor-v2'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
+const KEY = 'e2e-servidor-v3'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');
@@ -174,7 +183,7 @@ export function criarBackend(): Backend {
       const ja = servidor.visitas.find(x => x.id === v.id);
       if (ja) return ja.carro_id;
       const cfg = servidor.logistica ?? CONFIG_PADRAO;
-      const nova = { lat: v.lat, lng: v.lng, duracao_min: duracaoDo(v.tipo, cfg) };
+      const nova = { regiao_id: v.regiao_id, duracao_min: duracaoDo(v.tipo, cfg) };
       const podeEncaixar = !!encaixe?.trim() && (eu.papel === 'admin' || eu.papel === 'resp');
       const vaga = escolherCarro(vagas(servidor, v.data, v.turno, nova), podeEncaixar);
       if (!vaga) throw new ErroEnvio('recusado', 'Turno lotado: nenhum carro tem tempo livre para esta visita');
@@ -182,6 +191,5 @@ export function criarBackend(): Backend {
       salvar();
       return vaga.carro.id;
     },
-    async geocodificar() { return null; }, // sem API de mapa por enquanto
   };
 }

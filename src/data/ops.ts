@@ -1,7 +1,7 @@
 // Operações de escrita. Cada uma é aplicada na hora no aparelho (para funcionar
 // offline) e guardada numa fila até ser enviada ao Supabase.
 import { etapaAtual } from '../domain/regras';
-import type { Carro, ConfigLogistica, Dados, Empresa, SituacaoVisita, Visita, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
+import type { Carro, ConfigLogistica, Dados, Empresa, Regiao, SituacaoVisita, Visita, Evento, Followup, Foto, Ocorrencia, Item, Oferta, Pedido, Servico, StatusCadastro } from '../domain/tipos';
 
 export type Op =
   | { tipo: 'pedido'; pedido: Pedido; itens: Item[]; eventos: Evento[] }
@@ -19,6 +19,7 @@ export type Op =
   | { tipo: 'visita'; visita: Visita }
   | { tipo: 'visita_situacao'; id: string; situacao: SituacaoVisita; nota: string; por_nome: string }
   | { tipo: 'carro'; carro: Carro }
+  | { tipo: 'regiao'; regiao: Regiao }
   | { tipo: 'logistica'; config: ConfigLogistica };
 
 export interface OpNaFila { id: string; criadaEm: number; op: Op; tentativas: number }
@@ -38,6 +39,7 @@ export const descreverOp = (op: Op): string => {
     case 'visita': return `Visita de ${op.visita.cliente_nome}`;
     case 'visita_situacao': return `Visita (${op.situacao})`;
     case 'carro': return `Carro ${op.carro.nome}`;
+    case 'regiao': return `Região ${op.regiao.nome}`;
     case 'logistica': return 'Base e tempos da agenda';
   }
 };
@@ -83,6 +85,7 @@ export function aplicar(d: Dados, op: Op): Dados {
         })),
       };
     case 'carro': return { ...d, carros: semDuplicar(d.carros ?? [], [op.carro]) };
+    case 'regiao': return { ...d, regioes: semDuplicar(d.regioes ?? [], [op.regiao]) };
     case 'logistica': return { ...d, logistica: op.config };
   }
 }

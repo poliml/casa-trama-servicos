@@ -4,7 +4,7 @@ import { aplicar, type Op } from '../../src/data/ops';
 import { ErroEnvio, type Backend, type Sessao } from '../../src/data/backend';
 import { CONFIG_PADRAO, duracaoDo, escolherCarro, vagas } from '../../src/domain/agenda';
 import { hojeISO, pedidosVisiveis } from '../../src/domain/regras';
-import { dadosVazios, type Dados, type Perfil, type TipoVisita, type Turno, type Visita } from '../../src/domain/tipos';
+import { dadosVazios, type Dados, type Perfil, type TipoVisita, type Turno } from '../../src/domain/tipos';
 import { gerarDados } from '../../scripts/dados-ficticios.mjs';
 
 export { ErroEnvio };
@@ -12,43 +12,63 @@ export { ErroEnvio };
 const SENHA = 'senha-de-teste-e2e';
 const w = window as unknown as { __offline?: boolean; __servidor?: Dados };
 
-// Ponto falso e estável para um endereço, a até ~8 km da base (São Paulo).
-function pontoFalso(endereco: string) {
-  let h = 0;
-  for (const c of endereco) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return { lat: -23.55 + ((h % 1000) / 1000 - 0.5) * 0.14, lng: -46.63 + (((h >>> 10) % 1000) / 1000 - 0.5) * 0.14 };
-}
+// Bairros fictícios em volta da base, para a agenda de exemplo ter regiões diferentes.
+const BAIRROS: [string, number, number][] = [
+  ['Parque das Flores', 0.035, 0.02], ['Vila Nova', -0.03, 0.025], ['Jardim Aurora', 0.05, -0.04], ['Bairro Alto', -0.045, -0.03], ['Centro', 0.005, 0.004],
+  ['Vila Serena', 0.02, 0.06], ['Recanto Verde', -0.06, 0.05], ['Jardim do Lago', 0.065, 0.045], ['Morada do Sol', -0.02, -0.065], ['Alto da Colina', 0.04, -0.07],
+];
+const RUAS = ['Rua das Acácias', 'Rua dos Ipês', 'Av. das Palmeiras', 'Rua das Hortênsias', 'Rua dos Jasmins', 'Rua das Violetas', 'Av. Brasil', 'Rua do Bosque', 'Rua da Paz', 'Alameda dos Pinheiros'];
+const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo Nunes', 'Fernanda Lima', 'Gustavo Rocha', 'Juliana Prado', 'Marcelo Dias', 'Beatriz Faria',
+  'Rodrigo Alves', 'Camila Torres', 'Eduardo Pires', 'Larissa Souza', 'Thiago Martins', 'Aline Castro', 'Bruno Teixeira', 'Sandra Alves', 'Vanessa Pinto', 'Otávio Peixoto', 'Renata Moraes'];
 
-/** Agenda de exemplo: dois carros e algumas visitas hoje e amanhã, a partir dos pedidos com motorista. */
+/**
+ * Agenda de exemplo: dois carros e uma semana de coletas, entregas e home tests,
+ * em bairros fictícios. Amanhã de manhã fica lotado de propósito (testes de tela).
+ */
 function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'visitas' | 'logistica'> {
-  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - São Paulo', base_lat: -23.55, base_lng: -46.63 };
+  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - Centro', base_lat: -23.55, base_lng: -46.63 };
   const mot = d.perfis.find(p => p.papel === 'mot');
+  const vends = d.perfis.filter(p => p.papel === 'vend' && p.status === 'ativo');
   const carros = [
     { id: 'c0000000-0000-4000-8000-000000000001', nome: 'Carro 1', motorista_id: mot?.id ?? null, min_manha: 240, min_tarde: 240, ativo: true },
     { id: 'c0000000-0000-4000-8000-000000000002', nome: 'Carro 2', motorista_id: null, min_manha: 240, min_tarde: 240, ativo: true },
   ];
   const base: Dados = { ...d, carros, visitas: [], logistica };
-  const hoje = hojeISO(), amanha = hojeISO(Date.now() + 86_400_000);
-  const peds = d.pedidos.filter(p => p.logistica === 'motorista').slice(0, 14);
-  const plano: [string, Turno, TipoVisita][] = [
-    [hoje, 'manha', 'coleta'], [hoje, 'manha', 'entrega'], [hoje, 'manha', 'home_test'], [hoje, 'manha', 'coleta'], [hoje, 'manha', 'entrega'],
-    [hoje, 'tarde', 'coleta'], [hoje, 'tarde', 'home_test'], [hoje, 'tarde', 'entrega'],
-    [amanha, 'manha', 'home_test'], [amanha, 'manha', 'home_test'], [amanha, 'manha', 'coleta'], [amanha, 'manha', 'home_test'], [amanha, 'manha', 'coleta'], [amanha, 'manha', 'home_test'],
+  const peds = d.pedidos.filter(p => p.logistica === 'motorista');
+  // [dia a partir de hoje, turno, tipos]: c = coleta, e = entrega, h = home test
+  const plano: [number, Turno, string][] = [
+    [0, 'manha', 'cehce'], [0, 'tarde', 'chec'],
+    [1, 'manha', 'hhchhch'], [1, 'tarde', 'ceh'],
+    [2, 'manha', 'cceh'], [2, 'tarde', 'hhe'],
+    [3, 'manha', 'chec'], [3, 'tarde', 'cchhe'],
+    [4, 'manha', 'hce'], [4, 'tarde', 'chhc'],
+    [5, 'manha', 'cc'], [6, 'manha', ''],
   ];
-  plano.forEach(([data, turno, tipo], i) => {
-    const p = peds[i % Math.max(1, peds.length)];
-    const endereco = p?.cliente_end || `Rua Exemplo, ${100 + i} - São Paulo`;
-    const pt = pontoFalso(endereco + i);
-    const nova = { ...pt, duracao_min: duracaoDo(tipo, logistica) };
-    const vaga = escolherCarro(vagas(base, data, turno, nova), true)!;
-    const id = `d0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
-    const v: Visita = {
-      id, tipo, pedido_id: tipo === 'home_test' ? null : p?.id ?? null, loja_id: p?.loja_id ?? d.lojas[0].id, cliente_nome: tipo === 'home_test' ? `Cliente home test ${i + 1}` : p?.cliente_nome ?? 'Cliente',
-      cliente_tel: p?.cliente_tel ?? '', endereco, ...pt, data, turno, carro_id: vaga.carro.id, duracao_min: nova.duracao_min,
-      situacao: data === hoje && turno === 'manha' && i < 2 ? 'feita' : 'marcada', obs: '', encaixe_motivo: null, criado_por: p?.vendedor_id ?? null, criado_por_nome: 'Vendedor', criado_em: new Date().toISOString(),
-    };
-    base.visitas.push(v);
-  });
+  const tipoDe: Record<string, TipoVisita> = { c: 'coleta', e: 'entrega', h: 'home_test' };
+  let n = 0;
+  for (const [dia, turno, tipos] of plano) {
+    const data = hojeISO(Date.now() + dia * 86_400_000);
+    for (const letra of tipos) {
+      const i = n++;
+      const tipo = tipoDe[letra];
+      const [bairro, dLat, dLng] = BAIRROS[(i * 7) % BAIRROS.length];
+      const p = tipo === 'home_test' ? undefined : peds[i % Math.max(1, peds.length)];
+      const vend = vends[i % Math.max(1, vends.length)];
+      const pt = { lat: -23.55 + dLat + ((i % 5) - 2) * 0.004, lng: -46.63 + dLng + ((i % 3) - 1) * 0.004 };
+      const nova = { ...pt, duracao_min: duracaoDo(tipo, logistica) };
+      const vaga = escolherCarro(vagas(base, data, turno, nova), true)!;
+      base.visitas.push({
+        id: `d0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, tipo, pedido_id: p?.id ?? null,
+        loja_id: p?.loja_id ?? vend?.loja_id ?? d.lojas[i % d.lojas.length].id,
+        cliente_nome: p?.cliente_nome ?? CLIENTES[i % CLIENTES.length], cliente_tel: p?.cliente_tel || `(11) 9${String(8000 + i * 37).padStart(4, '0')}-${String(1000 + i * 91).slice(-4)}`,
+        endereco: `${RUAS[i % RUAS.length]}, ${120 + i * 13} - ${bairro}`, ...pt, data, turno, carro_id: vaga.carro.id, duracao_min: nova.duracao_min,
+        situacao: dia === 0 && turno === 'manha' && i < 2 ? 'feita' : 'marcada',
+        obs: i % 6 === 3 ? 'Ligar antes de chegar' : i % 6 === 5 ? 'Portão azul, interfone 12' : '',
+        encaixe_motivo: vaga.cabe ? null : 'Cliente só pode neste horário', criado_por: p?.vendedor_id ?? vend?.id ?? null,
+        criado_por_nome: (p ? d.perfis.find(x => x.id === p.vendedor_id)?.nome : vend?.nome) ?? 'Vendedor', criado_em: new Date().toISOString(),
+      });
+    }
+  }
   return { carros, visitas: base.visitas, logistica };
 }
 
@@ -72,7 +92,7 @@ function montarComAgenda(): Dados {
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor';
+const KEY = 'e2e-servidor-v2'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');
@@ -162,10 +182,6 @@ export function criarBackend(): Backend {
       salvar();
       return vaga.carro.id;
     },
-    async geocodificar(endereco) {
-      rede(); await espera();
-      if (/n[ãa]o existe/i.test(endereco)) return null;
-      return { ...pontoFalso(endereco), nome: `${endereco} (ponto de teste)` };
-    },
+    async geocodificar() { return null; }, // sem API de mapa por enquanto
   };
 }

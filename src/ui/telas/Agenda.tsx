@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAPA_LIGADO } from '../../data/mapa';
 import { app, uid, useApp } from '../../data/sincronizacao';
 import {
   CONFIG_PADRAO, duracaoDo, escolherCarro, fmtMin, horario, linkGoogleMaps, linkWaze, montarRota, ocupa, PERNA_SEM_MAPA, vagas, visitasDoTurno, type Vaga,
@@ -104,7 +105,7 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
     setSalvando(true);
     try {
       let p = ponto;
-      if (conferido !== end) p = await conferir(end); // confere no mapa antes de reservar, se ainda não conferiu
+      if (MAPA_LIGADO && conferido !== end) p = await conferir(end); // confere no mapa antes de reservar, se ainda não conferiu
       await app.reservarVisita({
         id: uid(), tipo, pedido_id: tipo === 'home_test' ? null : pedidoId || null, loja_id: loja, cliente_nome: nome.trim(), cliente_tel: tel.trim(), endereco: end.trim(),
         lat: p?.lat ?? null, lng: p?.lng ?? null, data, turno, duracao_min: duracaoDo(tipo, cfg), situacao: 'marcada', obs: obs.trim(),
@@ -136,12 +137,12 @@ function MarcarVisita({ eu, remarcar, aoFechar }: { eu: Perfil; remarcar: Remarc
         <Campo rotulo="Cliente"><input className="entrada" value={nome} onChange={e => setNome(e.target.value)} aria-label="Nome do cliente" /></Campo>
         <Campo rotulo="Telefone"><input className="entrada" inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} aria-label="Telefone do cliente" /></Campo>
       </div>
-      <Campo rotulo="Endereço" ajuda="Rua, número, bairro e cidade. O mapa usa o endereço para montar a rota.">
+      <Campo rotulo="Endereço" ajuda="Rua, número, bairro e cidade.">
         <input className="entrada" value={end} onChange={e => { setEnd(e.target.value); setPonto(null); setConferido(null); }} aria-label="Endereço" />
-        <div className="linha">
+        {MAPA_LIGADO && <div className="linha">
           <button type="button" className="btn btn-secundario" onClick={() => void conferir()} disabled={buscando || !end.trim()}><Icone nome="mapa" tam={16} />{buscando ? 'Procurando…' : 'Conferir no mapa'}</button>
-        </div>
-        {conferido === end && (ponto
+        </div>}
+        {MAPA_LIGADO && conferido === end && (ponto
           ? <span className="pequeno ok-texto">Achado no mapa: {ponto.nome}</span>
           : <span className="pequeno erro">O mapa não achou este endereço. Confira a escrita; se marcar assim, a estrada é estimada em {PERNA_SEM_MAPA} min por trecho.</span>)}
       </Campo>
@@ -211,7 +212,7 @@ function Configurar({ aoFechar }: { aoFechar: () => void }) {
     <Janela titulo="Base e carros" aoFechar={aoFechar}>
       <Campo rotulo="Endereço da base" ajuda="De onde os carros saem e para onde voltam.">
         <input className="entrada" value={cfg.base_end} onChange={e => { setCfg({ ...cfg, base_end: e.target.value, base_lat: null, base_lng: null }); setBusca(''); }} aria-label="Endereço da base" />
-        <div className="linha"><button type="button" className="btn btn-secundario" onClick={() => void conferirBase()} disabled={!cfg.base_end.trim() || busca === 'buscando'}><Icone nome="mapa" tam={16} />{busca === 'buscando' ? 'Procurando…' : 'Conferir no mapa'}</button></div>
+        {MAPA_LIGADO && <div className="linha"><button type="button" className="btn btn-secundario" onClick={() => void conferirBase()} disabled={!cfg.base_end.trim() || busca === 'buscando'}><Icone nome="mapa" tam={16} />{busca === 'buscando' ? 'Procurando…' : 'Conferir no mapa'}</button></div>}
         {busca === 'achou' && <span className="pequeno ok-texto">Base marcada no mapa.</span>}
         {busca === 'nao' && <span className="pequeno erro">O mapa não achou este endereço.</span>}
       </Campo>
@@ -284,7 +285,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
       {rota.paradas.length > 0 ? <>
         <span className="pequeno mudo">
           Saída {inicio} · volta à base por volta de {horario(inicio, rota.total)} · {fmtMin(rota.estrada)} de estrada
-          {rota.semMapa > 0 && ` · ${rota.semMapa} endereço(s) fora do mapa, tempo estimado`}
+          {rota.semMapa > 0 && ` · ${rota.semMapa} parada(s) sem localização: ${PERNA_SEM_MAPA} min de estrada cada`}
         </span>
         <ol className="paradas">
           {rota.paradas.map((v, i) => {
@@ -299,7 +300,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar }: { eu: Perfil; c
                     <span className="linha" style={{ gap: 6 }}><span className={classeTipo(v.tipo)}>{TIPOS_VISITA[v.tipo]}</span>{v.situacao !== 'marcada' && <span className={classeSituacao(v.situacao)}>{SITUACOES_VISITA[v.situacao]}</span>}</span>
                   </div>
                   <strong className="quebra">{v.cliente_nome}</strong>
-                  <span className="pequeno quebra">{v.endereco}{v.lat == null ? ' · fora do mapa' : ''}</span>
+                  <span className="pequeno quebra">{v.endereco}</span>
                   <span className="pequeno mudo">{[loja, p ? `Pedido ${p.numero}` : '', `${v.duracao_min} min`, v.encaixe_motivo ? `Encaixe: ${v.encaixe_motivo}` : '', `marcado por ${v.criado_por_nome || '—'}`].filter(Boolean).join(' · ')}</span>
                   {v.obs && <span className="pequeno obs">{v.obs}</span>}
                   <div className="linha acoes-parada">
@@ -363,7 +364,7 @@ export function Agenda({ eu }: { eu: Perfil }) {
         </div>
         {meus.length > 0 && <Chips rotulo="Carros" opcoes={[{ v: 'meu', t: 'Só o meu carro' }, { v: 'todos', t: 'Todos os carros' }]} valor={soMeu ? 'meu' : 'todos'} aoMudar={v => setSoMeu(v === 'meu')} />}
         {eu.papel === 'admin' && <button type="button" className="link-avancada" onClick={() => setConfigurando(true)}>Base, carros e tempos de visita</button>}
-        {cfg.base_lat == null && <div className="cartao destaque pequeno">A base dos carros ainda não está no mapa, então a estrada é estimada em {PERNA_SEM_MAPA} min por trecho. {eu.papel === 'admin' ? 'Configure em "Base, carros e tempos de visita".' : 'Peça ao administrador para configurar.'}</div>}
+        {MAPA_LIGADO && cfg.base_lat == null && <div className="cartao destaque pequeno">A base dos carros ainda não está no mapa, então a estrada é estimada em {PERNA_SEM_MAPA} min por trecho. {eu.papel === 'admin' ? 'Configure em "Base, carros e tempos de visita".' : 'Peça ao administrador para configurar.'}</div>}
       </div>
       <p className="pequeno mudo" style={{ marginTop: 14 }}>
         {fmtDia(dia)} · {doDia.length} {doDia.length === 1 ? 'visita' : 'visitas'}. O limite de cada carro é o tempo do turno: visitas mais estrada, saindo da base e voltando. Turno lotado não aceita mais visitas.

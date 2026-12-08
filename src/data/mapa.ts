@@ -5,11 +5,18 @@
 // https://operations.osmfoundation.org/policies/nominatim/
 export interface Lugar { lat: number; lng: number; nome: string }
 
+/**
+ * Consulta ao mapa desligada por decisão do Lucas (2026-12-08): por enquanto o app
+ * não usa nenhuma API externa. Com false, geocodificar devolve null sem sair do
+ * aparelho e a tela esconde o botão "Conferir no mapa".
+ */
+export const MAPA_LIGADO = false;
+
 let ultima = 0;
 
 export async function geocodificar(endereco: string): Promise<Lugar | null> {
   const q = endereco.trim();
-  if (q.length < 5) return null;
+  if (!MAPA_LIGADO || q.length < 5) return null;
   const espera = ultima + 1100 - Date.now();
   if (espera > 0) await new Promise(r => setTimeout(r, espera));
   ultima = Date.now();

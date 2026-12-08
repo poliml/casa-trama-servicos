@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useApp } from '../../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../../domain/exportar';
-import { DIA, fimDoDia, fmtCurta, fmtData, fmtDia, hojeISO, lugarDoItem, pedidosVisiveis, tituloItem } from '../../domain/regras';
+import { dentro, intervalo, textoPeriodo as descreverPeriodo, type Periodo } from '../../domain/periodo';
+import { fmtCurta, fmtData, hojeISO, lugarDoItem, pedidosVisiveis, tituloItem } from '../../domain/regras';
 import { ETAPAS, type Perfil } from '../../domain/tipos';
 import { Chips, Icone, PilulaSinc, Rolagem, useNav, useToast, Vazio } from '../comum';
 import { classeEtapa, completar, type ItemCompleto } from '../itens';
+import { SeletorPeriodo } from '../periodo';
 
 type Filtro = 'andamento' | 'retirada' | 'loja' | 'empresa' | 'prontos' | 'atrasados' | 'entregues' | 'todos';
 type Chegada = 'todas' | 'motorista' | 'loja';
@@ -18,22 +20,7 @@ const naSituacao = (x: ItemCompleto, f: Filtro) => {
   if (f === 'entregues') return e === 'entregue';
   return true;
 };
-type Periodo = 'tudo' | 'hoje' | '7d' | '30d' | 'mes' | 'outro';
 const SITUACAO: Record<Filtro, string> = { andamento: 'Todos em aberto', retirada: 'Aguardando coleta', loja: 'Na loja', empresa: 'Na terceirizada', prontos: 'Pronto para entrega', atrasados: 'Atrasados', entregues: 'Entregues', todos: 'Todas' };
-const PERIODOS: { v: Periodo; t: string }[] = [{ v: 'tudo', t: 'Tudo' }, { v: 'hoje', t: 'Hoje' }, { v: '7d', t: '7 dias' }, { v: '30d', t: '30 dias' }, { v: 'mes', t: 'Este mês' }, { v: 'outro', t: 'Escolher datas' }];
-const inicioDoDia = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
-
-/** Intervalo [de, até] em AAAA-MM-DD; null quando não há limite. */
-function intervalo(periodo: Periodo, de: string, ate: string, agora = Date.now()): [string | null, string | null] {
-  const hoje = hojeISO(agora);
-  if (periodo === 'hoje') return [hoje, hoje];
-  if (periodo === '7d') return [hojeISO(agora - 6 * DIA), hoje];
-  if (periodo === '30d') return [hojeISO(agora - 29 * DIA), hoje];
-  if (periodo === 'mes') return [hoje.slice(0, 8) + '01', hoje];
-  if (periodo === 'outro') return [de || null, ate || null];
-  return [null, null];
-}
-
 export function Pedidos({ eu }: { eu: Perfil }) {
   const { dados } = useApp();
   const { nav, ir } = useNav();
@@ -50,7 +37,7 @@ export function Pedidos({ eu }: { eu: Perfil }) {
   const [bEmpresa, setBEmpresa] = useState('');
   const toast = useToast();
   const [ini, fim] = intervalo(periodo, de, ate);
-  const noPeriodo = (criado: string) => { const t = new Date(criado).getTime(); return (!ini || t >= inicioDoDia(ini)) && (!fim || t <= fimDoDia(fim)); };
+  const noPeriodo = (criado: string) => dentro(criado, ini, fim);
   const admin = eu.papel === 'admin';
   const visiveis = pedidosVisiveis(dados, eu);
   const itens = completar(dados, visiveis, eu);
@@ -81,7 +68,7 @@ export function Pedidos({ eu }: { eu: Perfil }) {
 
   // ---------- exportação do que está na tela ----------
   const itensTela: ItemCompleto[] = cartoes.flatMap(c => c.xs);
-  const textoPeriodo = ini && fim ? (ini === fim ? fmtDia(ini) : `${fmtDia(ini)} a ${fmtDia(fim)}`) : ini ? `a partir de ${fmtDia(ini)}` : fim ? `até ${fmtDia(fim)}` : 'todo o período';
+  const textoPeriodo = descreverPeriodo(ini, fim);
   const descricaoFiltros = [
     `Pedidos feitos em ${textoPeriodo}`,
     `Situação: ${SITUACAO[filtro]}`,
@@ -165,14 +152,7 @@ export function Pedidos({ eu }: { eu: Perfil }) {
           <span className="pequeno mudo">Como chegou</span>
           <Chips<Chegada> rotulo="Como chegou" opcoes={[{ v: 'todas', t: 'Todos' }, { v: 'motorista', t: 'Coletado na casa' }, { v: 'loja', t: 'Trazido pelo cliente' }]} valor={chegada} aoMudar={setChegada} />
         </div>
-        <div className="periodo">
-          <span className="pequeno mudo">Data do pedido</span>
-          <Chips<Periodo> rotulo="Período" opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} />
-          {periodo === 'outro' && <div className="datas">
-            <label><span className="pequeno mudo">De</span><input type="date" className="entrada" value={de} max={ate || undefined} onChange={e => setDe(e.target.value)} aria-label="Data inicial" /></label>
-            <label><span className="pequeno mudo">Até</span><input type="date" className="entrada" value={ate} min={de || undefined} onChange={e => setAte(e.target.value)} aria-label="Data final" /></label>
-          </div>}
-        </div>
+        <SeletorPeriodo rotulo="Data do pedido" periodo={periodo} de={de} ate={ate} aoMudar={(p, d, a) => { setPeriodo(p); setDe(d); setAte(a); }} />
       </div>
       <div className="cartao exportar" style={{ marginTop: 18 }}>
         <div className="linha entre">

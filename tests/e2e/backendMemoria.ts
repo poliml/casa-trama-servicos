@@ -140,7 +140,7 @@ function montarComAgenda(): Dados {
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor-v5'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
+const KEY = 'e2e-servidor-v6'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');

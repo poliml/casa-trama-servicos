@@ -250,7 +250,7 @@ with sync_playwright() as p:
     ctx, pg = nova_pagina(b)
     entrar(pg, 'joao')
     # um item em serviço numa empresa externa, num pedido da loja dele
-    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v5'));
+    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v6'));
       const it = s.itens.find(i => i.etapa === 'servico' && !i.interno && s.pedidos.find(p => p.id === i.pedido_id).loja_id === 'centro');
       return s.pedidos.find(p => p.id === it.pedido_id).numero; }""")
     pg.locator('.abas').get_by_role('button', name='Pedidos').click()
@@ -293,7 +293,7 @@ with sync_playwright() as p:
 
     # 8. agenda com limite dos carros e rota do dia
     ctx, pg = nova_pagina(b)
-    pg.add_init_script("localStorage.removeItem('e2e-servidor-v5')")  # agenda de exemplo nova
+    pg.add_init_script("localStorage.removeItem('e2e-servidor-v6')")  # agenda de exemplo nova
     entrar(pg, 'ana')
     pg.locator('.abas').get_by_role('button', name='Agenda').click()
     expect(pg.get_by_role('heading', name='Agenda', exact=True)).to_be_visible()

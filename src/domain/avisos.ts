@@ -4,7 +4,7 @@ import { etapaConcluida, infoItem, nomeCurto } from './regras';
 import type { Dados, Perfil } from './tipos';
 import { PAPEIS } from './tipos';
 
-export type TipoAviso = 'chegou' | 'retirada' | 'entrega' | 'cadastro' | 'atrasado';
+export type TipoAviso = 'chegou' | 'retirada' | 'entrega' | 'cadastro' | 'atrasado' | 'problema';
 
 export interface Aviso {
   chave: string;
@@ -50,6 +50,15 @@ export function avisosPara(dados: Dados, eu: Perfil, agora = Date.now()): Aviso[
       const pronto = it.etapa === 'recebido' || (it.interno && it.etapa === 'pronto');
       if (pronto && p.logistica === 'loja') out.push({ chave: `entrega:${it.id}`, tipo: 'entrega', em: new Date(it.etapa_em).getTime(), pedidoId: p.id, persistente: false,
         titulo: `Pronto para entregar · Pedido ${p.numero}`, texto: `${nomeCurto(dados, it)} · ${p.cliente_nome}` });
+    }
+    // problema na volta ou na entrega: para o vendedor do pedido e o responsável da loja (menos para quem registrou)
+    if ((eu.papel === 'vend' && p.vendedor_id === eu.id) || (eu.papel === 'resp' && p.loja_id === eu.loja_id)) {
+      for (const o of (dados.ocorrencias ?? []).filter(o => o.item_id === it.id && o.por_id !== eu.id)) {
+        const naEntrega = o.momento === 'entrega';
+        out.push({ chave: `problema:${o.id}`, tipo: 'problema', em: new Date(o.criado_em).getTime(), pedidoId: p.id, persistente: false,
+          titulo: `${o.recusado ? 'Cliente não aceitou' : naEntrega ? 'Problema na entrega' : 'Problema na lavagem'}: ${nomeCurto(dados, it)}`,
+          texto: `Pedido ${p.numero} · ${p.cliente_nome} · ${o.problemas.join(', ')} · por ${o.por_nome}` });
+      }
     }
     // atrasos: para administrador e responsável da loja
     if (eu.papel === 'admin' || (eu.papel === 'resp' && p.loja_id === eu.loja_id)) {

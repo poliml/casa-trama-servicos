@@ -167,6 +167,60 @@ describe('fotos obrigatórias na coleta', () => {
   });
 });
 
+import { problemaPossivel } from '../src/domain/regras';
+describe('problema na entrega', () => {
+  const mot: Perfil = { ...ana, id: 'u-mot', nome: 'Rafael', papel: 'mot' };
+  const pedMot: Pedido = { ...pedido, logistica: 'motorista' };
+  it('decide quem registra problema na volta e na entrega', () => {
+    expect(problemaPossivel(item('a', 'recebido'), pedido, joao)).toBe('volta');
+    expect(problemaPossivel(item('a', 'entregue'), pedido, joao)).toBe('entrega');
+    expect(problemaPossivel(item('a', 'entregue', { interno: true }), pedido, joao)).toBe('entrega'); // reparo feito na própria loja
+    expect(problemaPossivel(item('a', 'recebido'), pedMot, mot)).toBeNull();
+    expect(problemaPossivel(item('a', 'entregue'), pedMot, mot)).toBe('entrega');
+    expect(problemaPossivel(item('a', 'entregue'), pedido, mot)).toBeNull();      // pedido que o cliente busca na loja
+    expect(problemaPossivel(item('a', 'entregue'), pedido, ana)).toBeNull();      // vendedor não registra (não tira fotos)
+    expect(problemaPossivel(item('a', 'servico'), pedido, joao)).toBeNull();
+  });
+  it('avisa o vendedor de qualquer problema registrado, menos o que ele mesmo registrou', () => {
+    const d: Dados = {
+      ...dadosVazios(), perfis: [ana, joao], servicos: [{ id: 'tl', nome: 'Lavagem de tapete', categoria: 'tapete' }],
+      pedidos: [pedido], itens: [item('a', 'recebido')],
+      ocorrencias: [
+        { id: 'o1', item_id: 'a', momento: 'entrega', recusado: true, problemas: ['Mancha ou sujeira'], obs: '', por_nome: 'João', por_id: 'u-joao', criado_em: t(0) },
+        { id: 'o2', item_id: 'a', problemas: ['Mancha'], obs: '', por_nome: 'João', por_id: 'u-joao', criado_em: t(1) },
+      ],
+    };
+    const av = avisosPara(d, ana, agora).filter(a => a.tipo === 'problema');
+    expect(av.map(a => a.titulo)).toEqual(['Cliente não aceitou: Tapete #0427', 'Problema na lavagem: Tapete #0427']);
+    expect(naoLidos(av, [], agora)).toBe(2);
+    expect(avisosPara(d, joao, agora).some(a => a.tipo === 'problema')).toBe(false);
+  });
+});
+
+import { faltaNoRelato, relatoVazio, textoRelato } from '../src/domain/relato';
+describe('relato padrão do problema na entrega', () => {
+  it('exige onde, o que o cliente disse e o próximo passo; tamanho é opcional', () => {
+    const r = relatoVazio();
+    expect(faltaNoRelato(r)).toMatch(/onde/);
+    expect(faltaNoRelato({ ...r, onde: ['Franja'] })).toMatch(/cliente disse/);
+    expect(faltaNoRelato({ ...r, onde: ['Franja'], cliente: 'Achou a franja torta' })).toMatch(/próximo passo/);
+    const ok = { onde: ['Franja', 'Canto'], tamanho: '', cliente: ' Achou a franja torta ', passo: 'Reparo' };
+    expect(faltaNoRelato(ok)).toBeNull();
+    expect(textoRelato(ok)).toBe('Onde: Franja, Canto\nTamanho aproximado: não informado\nO que o cliente disse: Achou a franja torta\nPróximo passo: Reparo');
+  });
+});
+
+import { linkTel } from '../src/domain/regras';
+describe('ligar para o cliente', () => {
+  it('monta o link com +55', () => {
+    expect(linkTel('(41) 99876-5432')).toBe('tel:+5541998765432');
+    expect(linkTel('(41) 3000-1010')).toBe('tel:+554130001010');
+    expect(linkTel('+55 41 99876-5432')).toBe('tel:+5541998765432');
+    expect(linkTel('0800 123 4567')).toBe('tel:08001234567');
+    expect(linkTel('(00) 91234-5678')).toBe('tel:00912345678'); // telefones dos exemplos: inventados de propósito
+  });
+});
+
 import { linkWhats, mensagemCliente } from '../src/domain/regras';
 describe('WhatsApp do cliente', () => {
   it('usa o mesmo número do linkTel, sem o +', () => {

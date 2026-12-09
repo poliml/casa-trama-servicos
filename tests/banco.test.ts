@@ -9,7 +9,7 @@ const REG_CENTRO = '50000000-0000-0000-0000-000000000001';
 const REG_LONGE = '50000000-0000-0000-0000-000000000002';
 
 const db = new PGlite();
-const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql', '0005_agenda_carros.sql', '0006_chat_visitas.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
+const sql = ['0001_casa_trama.sql', '0002_funcoes_privadas.sql', '0003_fotos_antes_depois.sql', '0004_funcionario_coleta_entrega.sql', '0005_agenda_carros.sql', '0006_chat_visitas.sql', '0007_problema_na_entrega.sql'].map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 const U = {
   admin: '00000000-0000-0000-0000-000000000001',
@@ -291,6 +291,20 @@ describe('fotos antes e depois e ocorrências', () => {
     const outra = await como(U.respJardins, () => db.query(`select id from ocorrencias`));
     expect(outra.rows.length).toBe(0);
   });
+  it('na entrega: motorista do pedido registra, com foto "entrega"; recusa só vale na entrega', async () => {
+    const ins = (u: string, momento: string, recusado = false) => como(u, () => db.query(`insert into ocorrencias (id, item_id, momento, recusado, problemas, por_nome, por_id) values ($1,$2,$3,$4,'{Avaria no transporte}','X',$5)`, [uuid(), ITEM_MOT, momento, recusado, u]));
+    await ins(U.mot, 'entrega');
+    await ins(U.mot, 'entrega', true);
+    await ins(U.func, 'entrega');
+    await falha(ins(U.mot, 'volta'));
+    await falha(ins(U.func, 'volta', true));
+    await falha(ins(U.respJardins, 'entrega'));
+    await falha(ins(U.func, 'durante'));
+    await falha(como(U.mot, () => db.query(`insert into ocorrencias (id, item_id, momento, problemas, por_nome, por_id) values ($1,$2,'entrega','{Outro}','X',$3)`, [uuid(), ITEM_ANA, U.mot])));
+    await como(U.mot, () => db.query(`insert into item_fotos (id, item_id, caminho, momento) values ($1,$2,'e.jpg','entrega')`, [uuid(), ITEM_MOT]));
+    const r = await db.query<{ momento: string }>(`select momento from ocorrencias where problemas = '{Mancha}'`);
+    expect(r.rows.every(x => x.momento === 'volta')).toBe(true);
+  });
 });
 
 describe('dados fictícios do seed', () => {
@@ -325,6 +339,7 @@ describe('dados fictícios do seed', () => {
     expect(d.pedidos.length).toBeGreaterThan(30);
     expect(d.followups.length).toBeGreaterThan(3);
     const texto = JSON.stringify(d);
-    for (const real of ['Naturale', 'Premyer', 'S.A Tapetes', 'Bom Lar', 'Curitiba', 'Joinville', '(41)', '(47)']) expect(texto).not.toContain(real);
+    // endereços de exemplo são ruas de Curitiba (pedido do Lucas); nomes de empresas e telefones continuam inventados
+    for (const real of ['Naturale', 'Premyer', 'S.A Tapetes', 'Bom Lar', 'Joinville', '(41)', '(47)']) expect(texto).not.toContain(real);
   });
 });

@@ -21,4 +21,13 @@ describe('PDF da ocorrência', () => {
     expect(Number(pdf.match(/\/Count (\d+)/)![1])).toBeGreaterThan(1);
     expect(pdf).toContain('(Ocorr\xeancia na lavagem)');
   });
+  it('usa os rótulos da entrega quando informados', () => {
+    const pdf = texto(pdfOcorrencia({
+      titulo: 'Ocorrência na entrega', subtitulo: 'Cliente', campos: [], problemas: ['Avaria no transporte'], obs: '', registro: 'Registrado por Rafael',
+      antes: [], depois: [], rodape: 'Casa Trama', rotuloProblema: 'PROBLEMA NA ENTREGA AO CLIENTE', rotuloAntes: 'NA COLETA', rotuloDepois: 'NA ENTREGA',
+    }));
+    expect(pdf).toContain('(PROBLEMA NA ENTREGA AO CLIENTE)');
+    expect(pdf).toContain('(NA ENTREGA \\(0\\))');
+    expect(pdf).not.toContain('LAVAGEM');
+  });
 });

@@ -74,14 +74,21 @@ export interface Evento {
   por_id: string | null;
 }
 
-export type Momento = 'antes' | 'depois';
-/** momento: antes da lavagem (coleta) ou depois (volta da empresa). Fotos antigas no aparelho podem vir sem ele. */
+export type Momento = 'antes' | 'depois' | 'entrega';
+/** momento: antes da lavagem (coleta), depois (volta da empresa) ou na entrega ao cliente. Fotos antigas no aparelho podem vir sem ele. */
 export interface Foto { id: string; item_id: string; caminho: string; criado_em: string; momento?: Momento }
 
-/** Problema encontrado quando o item volta da empresa. */
+/** Onde o problema apareceu: na volta da empresa ou na entrega ao cliente. */
+export type MomentoOcorrencia = 'volta' | 'entrega';
+
+/** Problema encontrado quando o item volta da empresa ou na entrega ao cliente. */
 export interface Ocorrencia {
   id: string;
   item_id: string;
+  /** registros antigos vêm sem: contam como 'volta' */
+  momento?: MomentoOcorrencia;
+  /** na entrega: o cliente não aceitou o item, que continua pronto na loja */
+  recusado?: boolean;
   problemas: string[];
   obs: string;
   por_nome: string;
@@ -197,6 +204,8 @@ export const ACOES: Partial<Record<Etapa, string>> = {
   recebido: 'Marcar recebido na loja', entregue: 'Marcar entregue ao cliente',
 };
 export const PROBLEMAS = ['Mancha', 'Rasgo ou furo', 'Desbotou', 'Franja danificada', 'Encolheu ou deformou', 'Sujeira não saiu', 'Cheiro', 'Outro'];
+/** Problemas na entrega ao cliente (motorista ou funcionário). */
+export const PROBLEMAS_ENTREGA = ['Cliente reclamou do resultado', 'Mancha ou sujeira', 'Rasgo, furo ou dano', 'Cheiro', 'Avaria no transporte', 'Item trocado ou faltando', 'Outro'];
 export const MOTIVOS = ['Fila na empresa', 'Falta de insumo', 'Dano ou retrabalho', 'Transporte', 'Aguardando aprovação do cliente', 'Outro'];
 export const TIPOS_VISITA: Record<TipoVisita, string> = { coleta: 'Coleta', entrega: 'Entrega', home_test: 'Home test' };
 export const TURNOS: Record<Turno, string> = { manha: 'Manhã', tarde: 'Tarde' };

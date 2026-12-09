@@ -196,3 +196,16 @@ describe('problema na entrega', () => {
     expect(avisosPara(d, joao, agora).some(a => a.tipo === 'problema')).toBe(false);
   });
 });
+
+import { faltaNoRelato, relatoVazio, textoRelato } from '../src/domain/relato';
+describe('relato padrão do problema na entrega', () => {
+  it('exige onde, o que o cliente disse e o próximo passo; tamanho é opcional', () => {
+    const r = relatoVazio();
+    expect(faltaNoRelato(r)).toMatch(/onde/);
+    expect(faltaNoRelato({ ...r, onde: ['Franja'] })).toMatch(/cliente disse/);
+    expect(faltaNoRelato({ ...r, onde: ['Franja'], cliente: 'Achou a franja torta' })).toMatch(/próximo passo/);
+    const ok = { onde: ['Franja', 'Canto'], tamanho: '', cliente: ' Achou a franja torta ', passo: 'Reparo' };
+    expect(faltaNoRelato(ok)).toBeNull();
+    expect(textoRelato(ok)).toBe('Onde: Franja, Canto\nTamanho aproximado: não informado\nO que o cliente disse: Achou a franja torta\nPróximo passo: Reparo');
+  });
+});

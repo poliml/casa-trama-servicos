@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { app, uid, useApp } from '../data/sincronizacao';
 import { pdfOcorrencia, type FotoPdf } from '../domain/pdfOcorrencia';
-import { fmtData, fmtDataHora, hojeISO, tituloItem } from '../domain/regras';
+import { FOTOS_MINIMAS, faltamFotos, fmtData, fmtDataHora, hojeISO, tituloItem } from '../domain/regras';
+import { faltaNoRelato, ONDE_PROBLEMA, PASSOS_ENTREGA, relatoVazio, textoRelato, type Relato } from '../domain/relato';
 import { PROBLEMAS, PROBLEMAS_ENTREGA, type Dados, type Foto, type Momento, type MomentoOcorrencia, type Ocorrencia } from '../domain/tipos';
 import { FotoItem, Icone, Janela, useToast } from './comum';
 import { BotaoFoto, type ItemCompleto } from './itens';
@@ -36,6 +37,42 @@ function CamposProblema({ opcoes = PROBLEMAS, problemas, setProblemas, obs, setO
     </>
   );
 }
+
+/** Problema na entrega: tipos e o relato no modelo fixo (sem texto livre solto). */
+function CamposRelato({ problemas, setProblemas, relato, setRelato }: { problemas: string[]; setProblemas: (p: string[]) => void; relato: Relato; setRelato: (r: Relato) => void }) {
+  const alterna = (lista: string[], v: string) => (lista.includes(v) ? lista.filter(x => x !== v) : [...lista, v]);
+  const chips = (rotulo: string, opcoes: string[], ativo: (v: string) => boolean, aoTocar: (v: string) => void) => (
+    <div className="chips" role="group" aria-label={rotulo}>
+      {opcoes.map(v => <button key={v} type="button" className={`chip${ativo(v) ? ' ativo' : ''}`} aria-pressed={ativo(v)} onClick={() => aoTocar(v)}>{v}</button>)}
+    </div>
+  );
+  return (
+    <>
+      <div className="rotulo">1. O que aconteceu?</div>
+      {chips('Problemas', PROBLEMAS_ENTREGA, v => problemas.includes(v), v => setProblemas(alterna(problemas, v)))}
+      <div className="rotulo">2. Onde está no tapete?</div>
+      {chips('Onde está o problema', ONDE_PROBLEMA, v => relato.onde.includes(v), v => setRelato({ ...relato, onde: alterna(relato.onde, v) }))}
+      <div className="rotulo">3. Tamanho aproximado (opcional)</div>
+      <input className="entrada" aria-label="Tamanho aproximado" placeholder="Ex.: 10 cm, 3 fios da franja" value={relato.tamanho} onChange={e => setRelato({ ...relato, tamanho: e.target.value })} />
+      <div className="rotulo">4. O que o cliente disse?</div>
+      <textarea className="entrada" aria-label="O que o cliente disse" placeholder="As palavras do cliente, em poucas linhas" value={relato.cliente} onChange={e => setRelato({ ...relato, cliente: e.target.value })} />
+      <div className="rotulo">5. Próximo passo combinado</div>
+      {chips('Próximo passo', PASSOS_ENTREGA, v => relato.passo === v, v => setRelato({ ...relato, passo: v }))}
+    </>
+  );
+}
+
+/** Fotos da entrega: o tapete ambientado, no lugar onde fica na casa do cliente. */
+function FotosEntrega({ x, fotos, aoAdicionar }: { x: ItemCompleto; fotos: Foto[]; aoAdicionar: () => void }) {
+  return (
+    <>
+      <div className="rotulo">Fotos do tapete ambientado ({Math.min(fotos.length, FOTOS_MINIMAS)} de {FOTOS_MINIMAS}, obrigatório)</div>
+      <div className="pequeno mudo">O tapete já no lugar, no ambiente do cliente: uma foto do ambiente inteiro e uma de perto (no problema, se houver).</div>
+      <div className="linha">{fotos.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} momento="entrega" galeria aoAdicionar={aoAdicionar} /></div>
+    </>
+  );
+}
+const erroFotos = (n: number) => { const f = faltamFotos(n); return f ? `Falta${f === 1 ? '' : 'm'} ${f} foto${f === 1 ? '' : 's'} do tapete ambientado: uma do ambiente inteiro e uma de perto.` : ''; };
 
 function useRegistrarProblema() {
   const { perfil } = useApp();
@@ -93,16 +130,18 @@ export function JanelaEntrega({ x, aoFechar, aoEntregar }: { x: ItemCompleto; ao
   const registrarProblema = useRegistrarProblema();
   const [situacao, setSituacao] = useState<'ok' | 'problema' | 'recusou' | ''>('');
   const [problemas, setProblemas] = useState<string[]>([]);
-  const [obs, setObs] = useState('');
+  const [relato, setRelato] = useState<Relato>(relatoVazio());
   const [erro, setErro] = useState('');
   const vend = dados.perfis.find(p => p.id === x.pedido.vendedor_id)?.nome ?? 'o vendedor';
   const antes = fotosDo(dados, x.item.id, 'antes'), depois = fotosDo(dados, x.item.id, 'depois'), naEntrega = fotosDo(dados, x.item.id, 'entrega');
   const comProblema = situacao === 'problema' || situacao === 'recusou';
   const confirmar = async () => {
+    if (erroFotos(naEntrega.length)) return setErro(erroFotos(naEntrega.length));
     if (!situacao) return setErro('Diga como foi a entrega.');
-    if (comProblema && !naEntrega.length) return setErro('Tire pelo menos uma foto mostrando o problema.');
     if (comProblema && !problemas.length) return setErro('Marque o que aconteceu.');
-    if (comProblema) await registrarProblema(x.item.id, problemas, obs, 'entrega', situacao === 'recusou');
+    const falta = comProblema ? faltaNoRelato(relato) : null;
+    if (falta) return setErro(falta);
+    if (comProblema) await registrarProblema(x.item.id, problemas, textoRelato(relato), 'entrega', situacao === 'recusou');
     if (situacao === 'recusou') { toast(`Recusa registrada · o item continua pronto e ${vend} foi avisado(a)`); return aoFechar(); }
     if (situacao === 'problema') toast(`Problema registrado · ${vend} foi avisado(a)`);
     aoEntregar();
@@ -122,9 +161,8 @@ export function JanelaEntrega({ x, aoFechar, aoEntregar }: { x: ItemCompleto; ao
         <button type="button" className={`chip${situacao === 'recusou' ? ' ativo' : ''}`} aria-pressed={situacao === 'recusou'} onClick={escolher('recusou')}>Cliente não aceitou</button>
       </div>
       {situacao === 'recusou' && <div className="pequeno mudo">O item não é marcado como entregue: continua pronto na loja para resolver e entregar de novo.</div>}
-      <div className="rotulo">Fotos na entrega{comProblema ? ' (obrigatório)' : ' (opcional)'}</div>
-      <div className="linha">{naEntrega.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} momento="entrega" galeria aoAdicionar={() => setErro('')} /></div>
-      {comProblema && <CamposProblema opcoes={PROBLEMAS_ENTREGA} problemas={problemas} setProblemas={p => { setProblemas(p); setErro(''); }} obs={obs} setObs={setObs} dica="O que o cliente disse, onde está o problema, como foi o transporte" />}
+      <FotosEntrega x={x} fotos={naEntrega} aoAdicionar={() => setErro('')} />
+      {comProblema && <CamposRelato problemas={problemas} setProblemas={p => { setProblemas(p); setErro(''); }} relato={relato} setRelato={r => { setRelato(r); setErro(''); }} />}
       {erro && <div className="erro">{erro}</div>}
       <div className="linha">
         <button className="btn btn-secundario" onClick={aoFechar}>Cancelar</button>
@@ -145,20 +183,27 @@ export function JanelaProblema({ x, momento = 'volta', aoFechar }: { x: ItemComp
   const entrega = momento === 'entrega';
   const momentoFoto = entrega ? 'entrega' : 'depois';
   const depois = fotosDo(dados, x.item.id, momentoFoto);
+  const [relato, setRelato] = useState<Relato>(relatoVazio());
   const salvar = async () => {
-    if (!depois.length) return setErro('Tire pelo menos uma foto mostrando o problema.');
+    if (entrega ? erroFotos(depois.length) : !depois.length) return setErro(entrega ? erroFotos(depois.length) : 'Tire pelo menos uma foto mostrando o problema.');
     if (!problemas.length) return setErro('Marque o que aconteceu.');
-    await registrarProblema(x.item.id, problemas, obs, momento);
+    const falta = entrega ? faltaNoRelato(relato) : null;
+    if (falta) return setErro(falta);
+    await registrarProblema(x.item.id, problemas, entrega ? textoRelato(relato) : obs, momento);
     toast('Problema registrado · o vendedor foi avisado');
     aoFechar();
   };
   return (
     <Janela titulo={entrega ? 'Registrar problema na entrega' : 'Registrar problema na lavagem'} aoFechar={aoFechar}>
       <div><strong>{tituloItem(dados, x.item)}</strong>{x.item.lacre ? ` · #${x.item.lacre}` : ''} · {entrega ? x.pedido.cliente_nome : x.item.prestador}</div>
-      <div className="rotulo">{entrega ? 'Fotos do problema' : 'Fotos depois da lavagem'}</div>
-      <div className="linha">{depois.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} momento={momentoFoto} galeria={entrega} aoAdicionar={() => setErro('')} /></div>
-      <CamposProblema opcoes={entrega ? PROBLEMAS_ENTREGA : PROBLEMAS} problemas={problemas} setProblemas={p => { setProblemas(p); setErro(''); }} obs={obs} setObs={setObs}
-        dica={entrega ? 'O que o cliente disse, onde está o problema' : undefined} />
+      {entrega ? <>
+        <FotosEntrega x={x} fotos={depois} aoAdicionar={() => setErro('')} />
+        <CamposRelato problemas={problemas} setProblemas={p => { setProblemas(p); setErro(''); }} relato={relato} setRelato={r => { setRelato(r); setErro(''); }} />
+      </> : <>
+        <div className="rotulo">Fotos depois da lavagem</div>
+        <div className="linha">{depois.map(f => <FotoItem key={f.id} foto={f} />)}<BotaoFoto item={x.item} momento="depois" aoAdicionar={() => setErro('')} /></div>
+        <CamposProblema problemas={problemas} setProblemas={p => { setProblemas(p); setErro(''); }} obs={obs} setObs={setObs} />
+      </>}
       {erro && <div className="erro">{erro}</div>}
       <div className="linha">
         <button className="btn btn-secundario" onClick={aoFechar}>Cancelar</button>
@@ -236,7 +281,7 @@ export function CartaoOcorrencia({ x, oc }: { x: ItemCompleto; oc: Ocorrencia })
     <div className="cartao" style={{ background: 'var(--accent-100)', gap: 6 }}>
       <div className="linha entre"><strong>{oc.problemas.join(' · ')}</strong><span className="pequeno mudo">{fmtDataHora(oc.criado_em)} · {oc.por_nome}</span></div>
       {oc.recusado && <div><TagProblema texto="Cliente não aceitou" /></div>}
-      {oc.obs && <div className="quebra">{oc.obs}</div>}
+      {oc.obs && <div className="quebra" style={{ whiteSpace: 'pre-line' }}>{oc.obs}</div>}
       <div className="linha">
         <button className="btn btn-primario" disabled={gerando} onClick={() => void gerar()}><Icone nome="baixar" tam={16} />{gerando ? 'Gerando PDF…' : momentoOc(oc) === 'entrega' ? 'PDF da ocorrência' : 'PDF para a empresa'}</button>
       </div>

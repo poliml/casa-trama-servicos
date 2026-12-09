@@ -88,6 +88,7 @@ with sync_playwright() as p:
         pg.locator('.janela input[type=file]').set_input_files({'name': 'f.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg()})
         pg.get_by_role('button', name='Recebido OK').click(); pg.get_by_role('button', name='Confirmar recebimento').click()
     if rotulo == 'Marcar entregue ao cliente':   # a entrega pergunta como foi
+        pg.locator('.janela input[data-foto=galeria]').set_input_files([{'name': f'a{k}.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg()} for k in range(2)])
         pg.get_by_role('button', name='Entregue OK').click(); pg.get_by_role('button', name='Confirmar entrega').click()
     expect(pg.locator('.pilula:visible')).to_contain_text('Offline ·')
     expect(pg.locator('.pilula:visible')).to_contain_text('pendente')

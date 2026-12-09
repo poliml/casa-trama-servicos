@@ -185,9 +185,9 @@ export function Painel() {
         <TabelaDesempenho titulo="Vendedor" busca linhas={porVendedor} ativo={vendSel} aoEscolher={k => setVendSel(atual => (atual === k ? null : k))}
           detalhe={l => {
             const ps = pedidosDoVendedor(l.chave);
-            return ps.length ? <div className="pedidos-vendedor">{ps.map(p => (
+            return ps.length ? <Rolagem itens={ps} nome={['pedido', 'pedidos']} chave={l.chave}>{vis => <div className="pedidos-vendedor">{vis.map(p => (
               <button key={p.id} type="button" className="chip" onClick={() => ir({ tela: 'pedido', pedidoId: p.id })}>Nº {p.numero} · {p.cliente_nome} · {fmtCurta(p.criado_em)}</button>
-            ))}</div> : <span className="pequeno mudo">Nenhum pedido feito por {l.nome} neste período.</span>;
+            ))}</div>}</Rolagem> : <span className="pequeno mudo">Nenhum pedido feito por {l.nome} neste período.</span>;
           }} />
         <div className="linha" style={{ marginTop: 12 }}>
           <button className="btn btn-secundario" onClick={() => exportar('xlsx')}><Icone nome="baixar" tam={16} />Excel do comparativo</button>

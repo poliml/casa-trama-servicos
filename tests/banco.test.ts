@@ -339,6 +339,7 @@ describe('dados fictícios do seed', () => {
     expect(d.pedidos.length).toBeGreaterThan(30);
     expect(d.followups.length).toBeGreaterThan(3);
     const texto = JSON.stringify(d);
-    for (const real of ['Naturale', 'Premyer', 'S.A Tapetes', 'Bom Lar', 'Curitiba', 'Joinville', '(41)', '(47)']) expect(texto).not.toContain(real);
+    // endereços de exemplo são ruas de Curitiba (pedido do Lucas); nomes de empresas e telefones continuam inventados
+    for (const real of ['Naturale', 'Premyer', 'S.A Tapetes', 'Bom Lar', 'Joinville', '(41)', '(47)']) expect(texto).not.toContain(real);
   });
 });

@@ -72,8 +72,17 @@ const CLIENTES = ['Patrícia Gomes', 'Lucas Ferreira', 'Juliana Prado', 'Ricardo
   'Tatiane Araújo', 'Marcelo Teixeira', 'Simone Barros', 'Felipe Cardoso', 'Vanessa Pinto', 'Rodrigo Melo', 'Aline Castro', 'Paulo Reis', 'Lívia Martins',
   'Sandra Alves', 'Maria Oliveira', 'Carlos Mendes', 'Helena Costa', 'Roberto Lima', 'Fernanda Rocha', 'Igor Santana', 'Bianca Freitas', 'Murilo Dias',
   'Natália Campos', 'Otávio Peixoto', 'Renan Moraes', 'Yasmin Torres'];
-const RUAS = ['Rua das Acácias', 'Rua dos Ipês', 'Avenida das Palmeiras', 'Rua do Bosque', 'Rua das Hortênsias', 'Alameda dos Girassóis', 'Rua da Aurora', 'Rua das Violetas', 'Avenida do Lago', 'Rua dos Jasmins'];
-const BAIRROS = ['Centro', 'Jardim Primavera', 'Vila Nova', 'Bairro Alto', 'Parque das Flores', 'Morada do Sol'];
+/** Regiões de Curitiba usadas na agenda de exemplo (tempo de carro até a base, em minutos). */
+export const REGIOES_CWB = [['Centro', 10], ['Boa Vista', 25], ['Boqueirão', 30], ['Cajuru', 30], ['Santa Felicidade', 25]];
+/** Ruas reais de Curitiba com o bairro e a região (índice em REGIOES_CWB); os números são inventados. */
+export const ENDERECOS_CWB = [
+  ['Rua XV de Novembro', 'Centro', 0], ['Av. Sete de Setembro', 'Batel', 0], ['Av. República Argentina', 'Água Verde', 0], ['Rua Comendador Araújo', 'Batel', 0],
+  ['Av. Paraná', 'Boa Vista', 1], ['Av. Erasto Gaertner', 'Bacacheri', 1],
+  ['Av. Marechal Floriano Peixoto', 'Boqueirão', 2], ['Rua Francisco Derosso', 'Xaxim', 2],
+  ['Av. Comendador Franco', 'Uberaba', 3], ['Rua Professor Nivaldo Braga', 'Capão da Imbuia', 3],
+  ['Av. Manoel Ribas', 'Santa Felicidade', 4], ['Via Vêneto', 'Santa Felicidade', 4],
+];
+export const endCwb = (rua, bairro, numero) => `${rua}, ${numero} – ${bairro}, Curitiba`;
 const DESC = {
   tl: ['Tapete sala 2,50 × 3,50 cinza mescla', 'Tapete quarto 1,50 × 2,00 off-white', 'Passadeira 0,60 × 2,00 vinho', 'Tapete redondo 1,80 m bege, pelo de pet', 'Tapete 2,00 × 2,50 azul, mancha de café'],
   ti: ['Tapete sala 2,00 × 3,00 areia', 'Tapete varanda 1,60 × 2,30 verde', 'Tapete infantil 1,40 × 2,00 colorido'],
@@ -113,7 +122,7 @@ export function gerarDados(agora = Date.now()) {
     const p = {
       id: uuid(k + 1, 'p'), numero: String((num += 3 + Math.floor(R() * 15))), loja_id: loja, vendedor, criado_em: iso(criado), logistica,
       cliente_nome: CLIENTES[k % CLIENTES.length], cliente_tel: `(00) 9${String(1000 + Math.floor(R() * 8999))}-${String(1000 + Math.floor(R() * 8999))}`,
-      cliente_end: `${pega(RUAS)}, ${10 + Math.floor(R() * 1900)} – ${pega(BAIRROS)}`,
+      cliente_end: ((e, numero) => (R(), endCwb(e[0], e[1], numero)))(pega(ENDERECOS_CWB), 10 + Math.floor(R() * 1900)), // R() extra: mesma sequência de sorteios de antes
     };
     const n = 1 + (R() < 0.35 ? 1 : 0) + (R() < 0.1 ? 1 : 0);
     for (let j = 0; j < n; j++) {

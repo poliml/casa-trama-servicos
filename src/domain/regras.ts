@@ -201,3 +201,10 @@ export function problemaPossivel(item: Pick<Item, 'etapa' | 'interno'>, pedido: 
   if (item.etapa === 'recebido' && !item.interno) return daLoja ? 'volta' : null;
   return null;
 }
+
+/** Link de ligação: número brasileiro com DDD vira +55 (todo discador entende); começando com 0 (0800, DDD 00 dos exemplos) vai como está. */
+export function linkTel(tel: string): string {
+  const d = tel.replace(/\D/g, '');
+  if (tel.trim().startsWith('+') || (d.startsWith('55') && d.length >= 12)) return `tel:+${d}`;
+  return (d.length === 10 || d.length === 11) && !d.startsWith('0') ? `tel:+55${d}` : `tel:${d}`;
+}

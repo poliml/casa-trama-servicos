@@ -77,7 +77,7 @@ with sync_playwright() as p:
     jan.locator('input[data-foto=galeria]').set_input_files([{'name': f'o{k}.jpg', 'mimeType': 'image/jpeg', 'buffer': foto((90, 130, 100))} for k in range(2)])
     jan.get_by_role('button', name='Entregue OK').click(); jan.get_by_role('button', name='Confirmar entrega').click(); expect(jan).to_have_count(0)
     expect(cards).to_have_count(n0 - 2)
-    s = pg.evaluate("() => JSON.parse(localStorage.getItem('e2e-servidor-v6'))")
+    s = pg.evaluate("() => JSON.parse(localStorage.getItem('e2e-servidor-v7'))")
     ocs = s['ocorrencias']; assert len(ocs) == 2 and all(o['momento'] == 'entrega' for o in ocs) and [o['recusado'] for o in ocs] == [False, True], ocs
     ped = lambda o: next(pp for pp in s['pedidos'] if pp['id'] == next(i for i in s['itens'] if i['id'] == o['item_id'])['pedido_id'])
     p1 = ped(ocs[0]); vend = next(u for u in s['perfis'] if u['id'] == p1['vendedor_id'])['email'].split('@')[0]

@@ -6,27 +6,15 @@ import { participaVisita } from '../../src/domain/chat';
 import { CONFIG_PADRAO, duracaoDo, escolherCarro, vagas } from '../../src/domain/agenda';
 import { hojeISO, pedidosVisiveis } from '../../src/domain/regras';
 import { dadosVazios, type Dados, type Perfil, type TipoVisita, type Turno } from '../../src/domain/tipos';
-import { gerarDados } from '../../scripts/dados-ficticios.mjs';
+import { endCwb, ENDERECOS_CWB, gerarDados, REGIOES_CWB } from '../../scripts/dados-ficticios.mjs';
 
 export { ErroEnvio };
 
 const SENHA = 'senha-de-teste-e2e';
 const w = window as unknown as { __offline?: boolean; __servidor?: Dados };
 
-// Bairros fictícios em volta da base, para a agenda de exemplo ter regiões diferentes.
-const REGIOES = [
-  { id: 'e0000000-0000-4000-8000-000000000001', nome: 'Centro', min_base: 10, ativo: true },
-  { id: 'e0000000-0000-4000-8000-000000000002', nome: 'Zona Norte', min_base: 25, ativo: true },
-  { id: 'e0000000-0000-4000-8000-000000000003', nome: 'Zona Sul', min_base: 30, ativo: true },
-  { id: 'e0000000-0000-4000-8000-000000000004', nome: 'Zona Leste', min_base: 35, ativo: true },
-  { id: 'e0000000-0000-4000-8000-000000000005', nome: 'Zona Oeste', min_base: 20, ativo: true },
-];
-// bairro fictício → índice da região
-const BAIRROS: [string, number][] = [
-  ['Parque das Flores', 1], ['Vila Nova', 2], ['Jardim Aurora', 3], ['Bairro Alto', 1], ['Centro', 0],
-  ['Vila Serena', 4], ['Recanto Verde', 2], ['Jardim do Lago', 3], ['Morada do Sol', 4], ['Alto da Colina', 0],
-];
-const RUAS = ['Rua das Acácias', 'Rua dos Ipês', 'Av. das Palmeiras', 'Rua das Hortênsias', 'Rua dos Jasmins', 'Rua das Violetas', 'Av. Brasil', 'Rua do Bosque', 'Rua da Paz', 'Alameda dos Pinheiros'];
+// Regiões e ruas de Curitiba, para a agenda de exemplo ter regiões diferentes.
+const REGIOES = REGIOES_CWB.map(([nome, min_base], k) => ({ id: `e0000000-0000-4000-8000-${String(k + 1).padStart(12, '0')}`, nome, min_base, ativo: true }));
 const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo Nunes', 'Fernanda Lima', 'Gustavo Rocha', 'Juliana Prado', 'Marcelo Dias', 'Beatriz Faria',
   'Rodrigo Alves', 'Camila Torres', 'Eduardo Pires', 'Larissa Souza', 'Thiago Martins', 'Aline Castro', 'Bruno Teixeira', 'Sandra Alves', 'Vanessa Pinto', 'Otávio Peixoto', 'Renata Moraes'];
 
@@ -35,7 +23,7 @@ const CLIENTES = ['Helena Costa', 'Carlos Mendes', 'Patrícia Gomes', 'Ricardo N
  * em bairros fictícios. Amanhã de manhã fica lotado de propósito (testes de tela).
  */
 function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' | 'logistica' | 'mensagens'> {
-  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua da Base, 100 - Centro' };
+  const logistica = { ...CONFIG_PADRAO, base_end: 'Rua Mateus Leme, 1500 - São Francisco, Curitiba' };
   const regioes = REGIOES;
   const mot = d.perfis.find(p => p.papel === 'mot');
   const vends = d.perfis.filter(p => p.papel === 'vend' && p.status === 'ativo');
@@ -61,8 +49,9 @@ function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' 
     for (const letra of tipos) {
       const i = n++;
       const tipo = tipoDe[letra];
-      const [bairro, r] = BAIRROS[(i * 7) % BAIRROS.length];
       const p = tipo === 'home_test' ? undefined : peds[i % Math.max(1, peds.length)];
+      // a região segue a rua do pedido; sem pedido, uma rua da lista
+      const [rua, bairro, r] = (p && ENDERECOS_CWB.find(e => p.cliente_end.startsWith(e[0] + ','))) || ENDERECOS_CWB[(i * 7) % ENDERECOS_CWB.length];
       const vend = vends[i % Math.max(1, vends.length)];
       const pt = { regiao_id: i % 11 === 10 ? null : regioes[r].id }; // de vez em quando, uma sem região
       const nova = { ...pt, duracao_min: duracaoDo(tipo, logistica) };
@@ -70,8 +59,8 @@ function agendaFicticia(d: Dados): Pick<Dados, 'carros' | 'regioes' | 'visitas' 
       base.visitas.push({
         id: `d0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, tipo, pedido_id: p?.id ?? null,
         loja_id: p?.loja_id ?? vend?.loja_id ?? d.lojas[i % d.lojas.length].id,
-        cliente_nome: p?.cliente_nome ?? CLIENTES[i % CLIENTES.length], cliente_tel: p?.cliente_tel || `(11) 9${String(8000 + i * 37).padStart(4, '0')}-${String(1000 + i * 91).slice(-4)}`,
-        endereco: `${RUAS[i % RUAS.length]}, ${120 + i * 13} - ${bairro}`, ...pt, data, turno, carro_id: vaga.carro.id, duracao_min: nova.duracao_min,
+        cliente_nome: p?.cliente_nome ?? CLIENTES[i % CLIENTES.length], cliente_tel: p?.cliente_tel || `(00) 9${String(8000 + i * 37).padStart(4, '0')}-${String(1000 + i * 91).slice(-4)}`,
+        endereco: p?.cliente_end || endCwb(rua, bairro, 120 + i * 13), ...pt, data, turno, carro_id: vaga.carro.id, duracao_min: nova.duracao_min,
         situacao: dia === 0 && turno === 'manha' && i < 2 ? 'feita' : 'marcada',
         obs: i % 6 === 3 ? 'Ligar antes de chegar' : i % 6 === 5 ? 'Portão azul, interfone 12' : '',
         encaixe_motivo: vaga.cabe ? null : 'Cliente só pode neste horário', criado_por: p?.vendedor_id ?? vend?.id ?? null,
@@ -140,7 +129,7 @@ function montarComAgenda(): Dados {
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor-v6'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
+const KEY = 'e2e-servidor-v7'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');

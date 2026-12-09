@@ -4,6 +4,7 @@ import {
   CONFIG_PADRAO, duracaoDo, escolherCarro, fmtMin, horario, linkGoogleMaps, linkWaze, montarRota, ocupa, vagas, visitasDoTurno, type Vaga,
 } from '../../domain/agenda';
 import { fmtDia, hojeISO, pedidosVisiveis } from '../../domain/regras';
+import { linkTel } from '../../domain/regras';
 import {
   SITUACOES_VISITA, TIPOS_VISITA, TURNOS, type Carro, type ConfigLogistica, type Regiao, type Perfil, type SituacaoVisita, type TipoVisita, type Turno, type Visita,
 } from '../../domain/tipos';
@@ -298,7 +299,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar, aoConversar }: { 
                     </>}
                     {participaVisita(eu, v, dados) && <BotaoConversa eu={eu} visita={v} aoAbrir={() => aoConversar(v)} />}
                     <a className="btn btn-fantasma" href={linkWaze(v)} target="_blank" rel="noreferrer">Waze</a>
-                    {v.cliente_tel && <a className="btn btn-fantasma" href={`tel:${v.cliente_tel.replace(/[^\d+]/g, '')}`}><Icone nome="telefone" tam={16} />Ligar</a>}
+                    {v.cliente_tel && <a className="btn btn-fantasma" href={linkTel(v.cliente_tel)}><Icone nome="telefone" tam={16} />Ligar</a>}
                     {p && <button type="button" className="btn btn-fantasma" onClick={() => ir({ tela: 'pedido', pedidoId: p.id })}>Ver pedido</button>}
                     {v.situacao !== 'feita' && podeCancelar(v) && eu.papel !== 'mot' && <button type="button" className="btn btn-fantasma" onClick={() => aoRemarcar(v)}>Remarcar</button>}
                     {v.situacao === 'marcada' && podeCancelar(v) && <button type="button" className="btn btn-fantasma" onClick={() => mudar(v, 'cancelada')}>Cancelar</button>}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { app, uid, useApp } from '../../data/sincronizacao';
-import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, podeFotografar, prazoTexto, problemaPossivel, tituloItem } from '../../domain/regras';
+import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, podeFotografar, prazoTexto, linkTel, problemaPossivel, tituloItem } from '../../domain/regras';
 import { ETAPAS, MOTIVOS, type MomentoOcorrencia, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, FotoItem, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { BotaoFoto, classeEtapa, completar, useAcoes, type ItemCompleto } from '../itens';
@@ -68,7 +68,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
         <div className="rotulo">Cliente</div>
         <strong>{p.cliente_nome}</strong>
         {p.cliente_end && <span className="quebra">{p.cliente_end}</span>}
-        <a className="btn btn-secundario" style={{ alignSelf: 'flex-start' }} href={`tel:${p.cliente_tel.replace(/\D/g, '')}`}><Icone nome="telefone" tam={16} />{p.cliente_tel}</a>
+        <a className="btn btn-secundario" style={{ alignSelf: 'flex-start' }} href={linkTel(p.cliente_tel)}><Icone nome="telefone" tam={16} />{p.cliente_tel}</a>
       </div>
 
       <section className="secao">

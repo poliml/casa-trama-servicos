@@ -209,3 +209,14 @@ describe('relato padrão do problema na entrega', () => {
     expect(textoRelato(ok)).toBe('Onde: Franja, Canto\nTamanho aproximado: não informado\nO que o cliente disse: Achou a franja torta\nPróximo passo: Reparo');
   });
 });
+
+import { linkTel } from '../src/domain/regras';
+describe('ligar para o cliente', () => {
+  it('monta o link com +55', () => {
+    expect(linkTel('(41) 99876-5432')).toBe('tel:+5541998765432');
+    expect(linkTel('(41) 3000-1010')).toBe('tel:+554130001010');
+    expect(linkTel('+55 41 99876-5432')).toBe('tel:+5541998765432');
+    expect(linkTel('0800 123 4567')).toBe('tel:08001234567');
+    expect(linkTel('(00) 91234-5678')).toBe('tel:00912345678'); // telefones dos exemplos: inventados de propósito
+  });
+});

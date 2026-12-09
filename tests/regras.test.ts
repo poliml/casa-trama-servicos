@@ -166,3 +166,23 @@ describe('fotos obrigatórias na coleta', () => {
     expect([0, 1, 2, 3].map(faltamFotos)).toEqual([2, 1, 0, 0]);
   });
 });
+
+import { linkWhats, mensagemCliente } from '../src/domain/regras';
+describe('WhatsApp do cliente', () => {
+  it('usa o mesmo número do linkTel, sem o +', () => {
+    expect(linkWhats('(41) 99876-5432')).toBe('https://wa.me/5541998765432');
+    expect(linkWhats('+55 41 99876-5432')).toBe('https://wa.me/5541998765432');
+    expect(linkWhats('(00) 91234-5678')).toBe('https://wa.me/00912345678');
+  });
+  it('leva a mensagem pronta codificada', () => {
+    expect(linkWhats('41998765432', 'Olá, Maria!')).toBe('https://wa.me/5541998765432?text=Ol%C3%A1%2C%20Maria!');
+  });
+  it('monta a mensagem com primeiro nome, loja e pedido', () => {
+    expect(mensagemCliente({ cliente: 'Maria Souza', eu: 'Ana Lima', loja: 'Casa Trama Centro', pedido: 5123 }))
+      .toBe('Olá, Maria! Aqui é Ana, da Casa Trama Centro, sobre o seu pedido nº 5123.');
+    expect(mensagemCliente({ cliente: 'João', loja: 'Casa Trama Jardins', assunto: 'o home test marcado para 10/12 (manhã)' }))
+      .toBe('Olá, João! Aqui é da Casa Trama Jardins, sobre o home test marcado para 10/12 (manhã).');
+    expect(mensagemCliente({ cliente: 'Rui', eu: 'Ana', loja: 'Casa Trama Centro', pedido: 4744, assunto: 'a coleta marcada para 10/12 (tarde)' }))
+      .toBe('Olá, Rui! Aqui é Ana, da Casa Trama Centro, sobre a coleta marcada para 10/12 (tarde), pedido nº 4744.');
+  });
+});

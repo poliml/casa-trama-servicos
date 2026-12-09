@@ -3,7 +3,7 @@ import { app, uid, useApp } from '../data/sincronizacao';
 import { baixar, csv, planilhaXlsx, relatorioPdf } from '../domain/exportar';
 import { faltamFotos, fmtData, fmtDia, FOTOS_MINIMAS, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
 import { ETAPAS, type Dados, type Etapa, type Item, type Momento, type Pedido, type Perfil } from '../domain/tipos';
-import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
+import { BotaoWhats, FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
 import { JanelaRecebido } from './retorno';
 
 export interface ItemCompleto { item: Item; pedido: Pedido; info: InfoItem }
@@ -123,7 +123,7 @@ export function LinhaItem({ x, acao, mostrarLoja, mostrarEndereco, mostrarPresta
       </button>
       {(mostrarEndereco || acao) && (
         <div className="linha">
-          {mostrarEndereco && <a className="btn btn-secundario" href={`tel:${x.pedido.cliente_tel.replace(/\D/g, '')}`}><Icone nome="telefone" tam={16} />{x.pedido.cliente_tel}</a>}
+          {mostrarEndereco && <BotaoWhats tel={x.pedido.cliente_tel} cliente={x.pedido.cliente_nome} lojaId={x.pedido.loja_id} pedido={x.pedido.numero} numero />}
           {acao && x.info.pode && aoAgir && <button className="btn btn-primario" onClick={() => aoAgir(x)}>{x.info.acao}</button>}
         </div>
       )}

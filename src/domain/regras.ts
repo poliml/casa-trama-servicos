@@ -188,3 +188,24 @@ export const podeFotografar = (pedido: Pedido, eu: Perfil | null) =>
   !!eu && eu.status === 'ativo' && (eu.papel === 'admin'
     || ((eu.papel === 'func' || eu.papel === 'resp') && eu.loja_id === pedido.loja_id)
     || (eu.papel === 'mot' && pedido.logistica === 'motorista'));
+
+/** Link de ligação: número brasileiro com DDD vira +55 (todo discador entende); começando com 0 (0800, DDD 00 dos exemplos) vai como está. */
+export function linkTel(tel: string): string {
+  const d = tel.replace(/\D/g, '');
+  if (tel.trim().startsWith('+') || (d.startsWith('55') && d.length >= 12)) return `tel:+${d}`;
+  return (d.length === 10 || d.length === 11) && !d.startsWith('0') ? `tel:+55${d}` : `tel:${d}`;
+}
+
+/** Link do WhatsApp (wa.me) com a mesma regra de número do linkTel; o texto entra já escrito, e a pessoa pode mudar antes de enviar. */
+export function linkWhats(tel: string, texto?: string): string {
+  const num = linkTel(tel).slice(4).replace('+', '');
+  return `https://wa.me/${num}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+}
+
+/** Mensagem pronta para abrir a conversa com o cliente: quem fala, de qual loja e sobre qual pedido. */
+export function mensagemCliente(o: { cliente: string; eu?: string; loja?: string; pedido?: string | number; assunto?: string }): string {
+  const primeiro = (s?: string) => (s ?? '').trim().split(/\s+/)[0] ?? '';
+  const cliente = primeiro(o.cliente), eu = primeiro(o.eu);
+  const sobre = o.assunto ? `sobre ${o.assunto}${o.pedido ? `, pedido nº ${o.pedido}` : ''}` : o.pedido ? `sobre o seu pedido nº ${o.pedido}` : '';
+  return `Olá${cliente ? `, ${cliente}` : ''}! ${eu ? `Aqui é ${eu}, da ` : 'Aqui é da '}${o.loja || 'Casa Trama'}${sobre ? `, ${sobre}` : ''}.`;
+}

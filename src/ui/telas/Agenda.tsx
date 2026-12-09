@@ -8,7 +8,7 @@ import {
   SITUACOES_VISITA, TIPOS_VISITA, TURNOS, type Carro, type ConfigLogistica, type Regiao, type Perfil, type SituacaoVisita, type TipoVisita, type Turno, type Visita,
 } from '../../domain/tipos';
 import { participaVisita, mensagensDa, naoLidas } from '../../domain/chat';
-import { Campo, Chips, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
+import { BotaoWhats, Campo, Chips, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { BotaoConversa, Conversa } from '../conversa';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -298,7 +298,7 @@ function RotaCarro({ eu, carro, data, turno, vaga, aoRemarcar, aoConversar }: { 
                     </>}
                     {participaVisita(eu, v, dados) && <BotaoConversa eu={eu} visita={v} aoAbrir={() => aoConversar(v)} />}
                     <a className="btn btn-fantasma" href={linkWaze(v)} target="_blank" rel="noreferrer">Waze</a>
-                    {v.cliente_tel && <a className="btn btn-fantasma" href={`tel:${v.cliente_tel.replace(/[^\d+]/g, '')}`}><Icone nome="telefone" tam={16} />Ligar</a>}
+                    {v.cliente_tel && <BotaoWhats tel={v.cliente_tel} cliente={v.cliente_nome} lojaId={v.loja_id} pedido={p?.numero} assunto={`${v.tipo === 'home_test' ? 'o home test marcado' : `a ${TIPOS_VISITA[v.tipo].toLowerCase()} marcada`} para ${fmtDia(v.data).slice(0, 5)} (${TURNOS[v.turno].toLowerCase()})`} />}
                     {p && <button type="button" className="btn btn-fantasma" onClick={() => ir({ tela: 'pedido', pedidoId: p.id })}>Ver pedido</button>}
                     {v.situacao !== 'feita' && podeCancelar(v) && eu.papel !== 'mot' && <button type="button" className="btn btn-fantasma" onClick={() => aoRemarcar(v)}>Remarcar</button>}
                     {v.situacao === 'marcada' && podeCancelar(v) && <button type="button" className="btn btn-fantasma" onClick={() => mudar(v, 'cancelada')}>Cancelar</button>}

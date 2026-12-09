@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { app, useApp } from '../data/sincronizacao';
-import { relativo } from '../domain/regras';
+import { linkWhats, mensagemCliente, relativo } from '../domain/regras';
 import type { Foto } from '../domain/tipos';
 
 // ---------- navegação ----------
@@ -39,12 +39,25 @@ const caminhos: Record<string, ReactNode> = {
   galeria: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
   fechar: <path d="M18 6 6 18M6 6l12 12" />,
   conversa: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z" />,
+  whatsapp: <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z" /><path d="M9.2 8.6c0 3.4 2.8 6.2 6.2 6.2l.8-1.6-1.9-.9-.9.8a4.6 4.6 0 0 1-2.4-2.4l.8-.9-.9-1.9Z" strokeWidth={1.4} /></>,
   enviar: <><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4Z" /></>,
   busca: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
 };
 export const Icone = ({ nome, tam = 20 }: { nome: keyof typeof caminhos | string; tam?: number }) => (
   <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{caminhos[nome]}</svg>
 );
+
+/** Abre a conversa com o cliente no WhatsApp, já com uma mensagem pronta (quem fala, loja e pedido) que dá para mudar antes de enviar. */
+export function BotaoWhats({ tel, cliente, lojaId, pedido, assunto, numero, classe = 'btn-whats' }: { tel: string; cliente: string; lojaId?: string | null; pedido?: string | number; assunto?: string; numero?: boolean; classe?: string }) {
+  const { perfil, dados } = useApp();
+  const loja = dados.lojas.find(l => l.id === lojaId)?.nome;
+  const texto = mensagemCliente({ cliente, eu: perfil?.nome, loja, pedido, assunto });
+  return (
+    <a className={`btn ${classe}`} href={linkWhats(tel, texto)} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente} no WhatsApp`}>
+      <Icone nome="whatsapp" tam={18} />{numero ? tel : 'WhatsApp'}
+    </a>
+  );
+}
 
 export const Marca = () => (
   <div className="marca"><img className="marca-icone" src="/icon.svg" alt="" /><span className="marca-nome">Casa Trama</span></div>

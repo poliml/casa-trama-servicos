@@ -124,12 +124,23 @@ function montar(): Dados {
   };
 }
 
+/** Alguns itens de pedidos com motorista já voltaram da empresa: entregas para mostrar na prévia. */
+function prontosParaEntrega(d: Dados): Dados {
+  const alvo = d.itens.filter(i => !i.interno && ['enviado', 'servico'].includes(i.etapa)
+    && d.pedidos.find(p => p.id === i.pedido_id)?.logistica === 'motorista').slice(0, 3);
+  const em = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const eventos = alvo.flatMap((i, k) => ([['pronto', 30 + k], ['recebido', 20 + k]] as const).map(([etapa, h]) =>
+    ({ id: `e0000000-0000-4000-8000-${String(k * 2 + (etapa === 'pronto' ? 1 : 2)).padStart(12, '0')}`, item_id: i.id, etapa, em: em(h), por_nome: 'João', por_id: 'u-joao' })));
+  const ids = new Set(alvo.map(i => i.id));
+  return { ...d, eventos: [...d.eventos, ...eventos], itens: d.itens.map(i => (ids.has(i.id) ? { ...i, etapa: 'recebido' as const, etapa_em: eventos.filter(e => e.item_id === i.id).at(-1)!.em } : i)) };
+}
+
 function montarComAgenda(): Dados {
-  const d = montar();
+  const d = prontosParaEntrega(montar());
   return { ...d, ...agendaFicticia(d) };
 }
 
-const KEY = 'e2e-servidor-v4'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
+const KEY = 'e2e-servidor-v5'; // mude a versão quando os dados de exemplo mudarem: a prévia guarda no navegador
 const carregar = (): Dados => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* */ } const d = montarComAgenda(); localStorage.setItem(KEY, JSON.stringify(d)); return d; };
 let servidor = carregar();
 const lidos: Record<string, string[]> = JSON.parse(localStorage.getItem(KEY + '-lidos') ?? '{}');

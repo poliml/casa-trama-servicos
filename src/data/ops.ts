@@ -32,7 +32,7 @@ export const descreverOp = (op: Op): string => {
     case 'pedido': return `Pedido ${op.pedido.numero}`;
     case 'evento': return `Mudança de etapa (${op.evento.etapa})`;
     case 'foto': return 'Foto de item';
-    case 'ocorrencia': return `Problema na volta (${op.ocorrencia.problemas.join(', ')})`;
+    case 'ocorrencia': return `Problema na ${op.ocorrencia.momento === 'entrega' ? 'entrega' : 'volta'} (${op.ocorrencia.problemas.join(', ')})`;
     case 'followup': return `Follow-up (${op.followup.motivo})`;
     case 'lido': return 'Avisos lidos';
     case 'empresa': return `Empresa ${op.empresa.nome}`;

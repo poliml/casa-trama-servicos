@@ -1,4 +1,4 @@
-// PDF de ocorrência na lavagem: dados do item, o problema e as fotos de antes e
+// PDF de ocorrência na lavagem (ou na entrega ao cliente): dados do item, o problema e as fotos de antes e
 // depois lado a lado. Feito à mão (como o resto da exportação) para funcionar
 // offline; as fotos entram como JPEG direto no PDF.
 
@@ -14,6 +14,10 @@ export interface DadosPdfOcorrencia {
   antes: FotoPdf[];
   depois: FotoPdf[];
   rodape: string;
+  /** rótulos para a ocorrência na entrega; sem eles, os da volta da lavagem */
+  rotuloProblema?: string;
+  rotuloAntes?: string;
+  rotuloDepois?: string;
 }
 
 /** Largura, altura e cores de um JPEG, lidas do cabeçalho (marcador SOF). */
@@ -104,7 +108,7 @@ export function pdfOcorrencia(d: DadosPdfOcorrencia): Uint8Array {
   retangulo(M, y - altura + 10, W - 2 * M, altura, '0.99 0.93 0.91');
   retangulo(M, y - altura + 10, 3, altura, '0.75 0.22 0.17');
   y -= 8;
-  texto(M + 12, 8, true, 'PROBLEMA ENCONTRADO NA VOLTA', '0.6 0.15 0.1'); y -= 18;
+  texto(M + 12, 8, true, d.rotuloProblema ?? 'PROBLEMA ENCONTRADO NA VOLTA', '0.6 0.15 0.1'); y -= 18;
   texto(M + 12, 12, true, d.problemas.join(' · ')); y -= 18;
   for (const l of obs) { texto(M + 12, 10.5, false, l); y -= 14; }
   if (obs.length) y -= 4;
@@ -114,7 +118,7 @@ export function pdfOcorrencia(d: DadosPdfOcorrencia): Uint8Array {
   // fotos lado a lado: antes à esquerda, depois à direita
   const gap = 20, colW = (W - 2 * M - gap) / 2, maxH = 230;
   const titulos = () => {
-    texto(M, 11, true, `ANTES DA LAVAGEM (${antes.length})`); texto(M + colW + gap, 11, true, `DEPOIS DA LAVAGEM (${depois.length})`);
+    texto(M, 11, true, `${d.rotuloAntes ?? 'ANTES DA LAVAGEM'} (${antes.length})`); texto(M + colW + gap, 11, true, `${d.rotuloDepois ?? 'DEPOIS DA LAVAGEM'} (${depois.length})`);
     y -= 10;
   };
   titulos();

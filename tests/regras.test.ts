@@ -166,3 +166,33 @@ describe('fotos obrigatórias na coleta', () => {
     expect([0, 1, 2, 3].map(faltamFotos)).toEqual([2, 1, 0, 0]);
   });
 });
+
+import { problemaPossivel } from '../src/domain/regras';
+describe('problema na entrega', () => {
+  const mot: Perfil = { ...ana, id: 'u-mot', nome: 'Rafael', papel: 'mot' };
+  const pedMot: Pedido = { ...pedido, logistica: 'motorista' };
+  it('decide quem registra problema na volta e na entrega', () => {
+    expect(problemaPossivel(item('a', 'recebido'), pedido, joao)).toBe('volta');
+    expect(problemaPossivel(item('a', 'entregue'), pedido, joao)).toBe('entrega');
+    expect(problemaPossivel(item('a', 'entregue', { interno: true }), pedido, joao)).toBe('entrega'); // reparo feito na própria loja
+    expect(problemaPossivel(item('a', 'recebido'), pedMot, mot)).toBeNull();
+    expect(problemaPossivel(item('a', 'entregue'), pedMot, mot)).toBe('entrega');
+    expect(problemaPossivel(item('a', 'entregue'), pedido, mot)).toBeNull();      // pedido que o cliente busca na loja
+    expect(problemaPossivel(item('a', 'entregue'), pedido, ana)).toBeNull();      // vendedor não registra (não tira fotos)
+    expect(problemaPossivel(item('a', 'servico'), pedido, joao)).toBeNull();
+  });
+  it('avisa o vendedor de qualquer problema registrado, menos o que ele mesmo registrou', () => {
+    const d: Dados = {
+      ...dadosVazios(), perfis: [ana, joao], servicos: [{ id: 'tl', nome: 'Lavagem de tapete', categoria: 'tapete' }],
+      pedidos: [pedido], itens: [item('a', 'recebido')],
+      ocorrencias: [
+        { id: 'o1', item_id: 'a', momento: 'entrega', recusado: true, problemas: ['Mancha ou sujeira'], obs: '', por_nome: 'João', por_id: 'u-joao', criado_em: t(0) },
+        { id: 'o2', item_id: 'a', problemas: ['Mancha'], obs: '', por_nome: 'João', por_id: 'u-joao', criado_em: t(1) },
+      ],
+    };
+    const av = avisosPara(d, ana, agora).filter(a => a.tipo === 'problema');
+    expect(av.map(a => a.titulo)).toEqual(['Cliente não aceitou: Tapete #0427', 'Problema na lavagem: Tapete #0427']);
+    expect(naoLidos(av, [], agora)).toBe(2);
+    expect(avisosPara(d, joao, agora).some(a => a.tipo === 'problema')).toBe(false);
+  });
+});

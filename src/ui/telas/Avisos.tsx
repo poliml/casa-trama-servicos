@@ -4,7 +4,7 @@ import { relativo } from '../../domain/regras';
 import type { Perfil } from '../../domain/tipos';
 import { Icone, PilulaSinc, Rolagem, useNav, Vazio } from '../comum';
 
-const cor = { chegou: 'var(--ok)', entrega: 'var(--accent)', retirada: 'var(--accent)', cadastro: '#8a7f73', atrasado: 'var(--accent-700)' } as const;
+const cor = { chegou: 'var(--ok)', entrega: 'var(--accent)', retirada: 'var(--accent)', cadastro: '#8a7f73', atrasado: 'var(--accent-700)', problema: 'var(--accent-700)' } as const;
 
 export function Avisos({ eu }: { eu: Perfil }) {
   const { dados } = useApp();

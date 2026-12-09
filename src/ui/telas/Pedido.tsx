@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { app, uid, useApp } from '../../data/sincronizacao';
-import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, podeFotografar, prazoTexto, tituloItem } from '../../domain/regras';
-import { ETAPAS, MOTIVOS, type Perfil } from '../../domain/tipos';
+import { fmtCurta, fmtData, fmtDataHora, fmtDia, hojeISO, podeCancelar, podeFollowup, podeFotografar, prazoTexto, problemaPossivel, tituloItem } from '../../domain/regras';
+import { ETAPAS, MOTIVOS, type MomentoOcorrencia, type Perfil } from '../../domain/tipos';
 import { Campo, Chips, FotoItem, Icone, Janela, PilulaSinc, useNav, useToast, Vazio } from '../comum';
 import { BotaoFoto, classeEtapa, completar, useAcoes, type ItemCompleto } from '../itens';
-import { CartaoOcorrencia, fotosDo, JanelaProblema, ocorrenciasDo, TagProblema } from '../retorno';
+import { CartaoOcorrencia, fotosDo, JanelaProblema, momentoOc, ocorrenciasDo, TagProblema, textoTag } from '../retorno';
 
 function JanelaFollowup({ x, eu, aoFechar }: { x: ItemCompleto; eu: Perfil; aoFechar: () => void }) {
   const toast = useToast();
@@ -45,7 +45,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
   const toast = useToast();
   const { avancar, registrar, janela } = useAcoes();
   const [followup, setFollowup] = useState<ItemCompleto | null>(null);
-  const [problema, setProblema] = useState<ItemCompleto | null>(null);
+  const [problema, setProblema] = useState<{ x: ItemCompleto; momento: MomentoOcorrencia } | null>(null);
   const p = dados.pedidos.find(x => x.id === pedidoId);
   if (!p) return <><button className="btn btn-fantasma" onClick={() => ir({ tela: 'principal' })}><Icone nome="voltar" />Voltar</button><Vazio>Pedido não encontrado.</Vazio></>;
   const itens = completar(dados, [p], eu);
@@ -76,9 +76,11 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
         <div className="lista">
           {itens.map(x => {
             const antes = fotosDo(dados, x.item.id, 'antes'), depois = fotosDo(dados, x.item.id, 'depois');
+            const naEntrega = fotosDo(dados, x.item.id, 'entrega');
             const ocs = ocorrenciasDo(dados, x.item.id);
+            const ocsVolta = ocs.filter(o => momentoOc(o) === 'volta'), ocsEntrega = ocs.filter(o => momentoOc(o) === 'entrega');
             const voltou = !x.item.interno && ['recebido', 'entregue'].includes(x.item.etapa);
-            const podeProblema = voltou && fotografa && eu.papel !== 'mot';
+            const podeProblema = problemaPossivel(x.item, p, eu);
             const hist = dados.eventos.filter(e => e.item_id === x.item.id).sort((a, b) => a.em.localeCompare(b.em));
             const fus = dados.followups.filter(f => f.item_id === x.item.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
             const cancelado = x.item.etapa === 'cancelado';
@@ -87,7 +89,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                 <div className="linha entre">
                   <div className="quebra"><h3>{x.item.lacre && <span className="lacre"><small>#</small>{x.item.lacre} </span>}{tituloItem(dados, x.item)}</h3></div>
                   <div className="linha" style={{ gap: 6 }}>
-                    {ocs.length > 0 && <TagProblema />}
+                    {[...new Set(ocs.map(textoTag))].map(t => <TagProblema key={t} texto={t} />)}
                     {x.info.atrasado && <span className="tag forte">Atrasado {x.info.diasAtraso} {x.info.diasAtraso > 1 ? 'dias' : 'dia'}</span>}
                     <span className={classeEtapa(x.item.etapa)}>{ETAPAS[x.item.etapa]}</span>
                   </div>
@@ -128,10 +130,22 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                     </div>
                   </div>
                 )}
-                {ocs.length > 0 && (
+                {naEntrega.length > 0 && (
+                  <div className="lista" style={{ gap: 6 }}>
+                    <span className="rotulo">Na entrega ao cliente</span>
+                    <div className="linha">{naEntrega.map(f => <FotoItem key={f.id} foto={f} />)}</div>
+                  </div>
+                )}
+                {ocsVolta.length > 0 && (
                   <div className="lista">
                     <div className="rotulo">Problema na volta da lavagem</div>
-                    {ocs.map(o => <CartaoOcorrencia key={o.id} x={x} oc={o} />)}
+                    {ocsVolta.map(o => <CartaoOcorrencia key={o.id} x={x} oc={o} />)}
+                  </div>
+                )}
+                {ocsEntrega.length > 0 && (
+                  <div className="lista">
+                    <div className="rotulo">Problema na entrega ao cliente</div>
+                    {ocsEntrega.map(o => <CartaoOcorrencia key={o.id} x={x} oc={o} />)}
                   </div>
                 )}
                 {!cancelado && <div className="passos" aria-hidden="true">{x.info.etapas.map((e, i) => <div key={e} className={i < x.info.indice ? 'feito' : i === x.info.indice ? 'atual' : ''} />)}</div>}
@@ -140,7 +154,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
                   {x.info.pode && <button className="btn btn-primario" onClick={() => avancar(x)}>{x.info.acao}</button>}
                   {!x.info.pode && x.info.aguardando && <span className="pequeno mudo">{x.info.aguardando}</span>}
                   {podeFollowup(p, x.info, eu) && <button className="btn btn-secundario" onClick={() => setFollowup(x)}>Registrar follow-up</button>}
-                  {podeProblema && <button className="btn btn-secundario" onClick={() => setProblema(x)}>{ocs.length ? 'Registrar outro problema' : 'Registrar problema'}</button>}
+                  {podeProblema && <button className="btn btn-secundario" onClick={() => setProblema({ x, momento: podeProblema })}>{(podeProblema === 'entrega' ? ocsEntrega : ocsVolta).length ? 'Registrar outro problema' : podeProblema === 'entrega' ? 'Registrar problema na entrega' : 'Registrar problema'}</button>}
                   {podeCancelar(x.item, p, eu) && <button className="btn btn-fantasma" onClick={() => { if (window.confirm('Cancelar este item?')) { registrar(x, 'cancelado'); } }}>Cancelar item</button>}
                 </div>
 
@@ -169,7 +183,7 @@ export function PedidoDetalhe({ eu, pedidoId }: { eu: Perfil; pedidoId: string }
         </div>
       </section>
       {followup && <JanelaFollowup x={followup} eu={eu} aoFechar={() => setFollowup(null)} />}
-      {problema && <JanelaProblema x={problema} aoFechar={() => setProblema(null)} />}
+      {problema && <JanelaProblema x={problema.x} momento={problema.momento} aoFechar={() => setProblema(null)} />}
       {janela}
     </>
   );

@@ -4,7 +4,7 @@ import { baixar, csv, planilhaXlsx, relatorioPdf } from '../domain/exportar';
 import { faltamFotos, fmtData, fmtDia, FOTOS_MINIMAS, hojeISO, infoItem, nomeCurto, tituloItem, type InfoItem } from '../domain/regras';
 import { ETAPAS, type Dados, type Etapa, type Item, type Momento, type Pedido, type Perfil } from '../domain/tipos';
 import { FotoItem, Icone, Janela, reduzirFoto, useNav, useToast } from './comum';
-import { JanelaRecebido } from './retorno';
+import { JanelaEntrega, JanelaRecebido } from './retorno';
 
 export interface ItemCompleto { item: Item; pedido: Pedido; info: InfoItem }
 
@@ -19,12 +19,13 @@ export function completar(dados: Dados, pedidos: Pedido[], eu: Perfil | null, ag
 
 export const classeEtapa = (e: Etapa) => (['pronto', 'recebido'].includes(e) ? 'tag verde' : ['enviado', 'servico'].includes(e) ? 'tag laranja' : e === 'cancelado' ? 'tag contorno' : 'tag');
 
-/** Registra a próxima etapa (ou abre a confirmação de coleta ou de volta da lavagem, com fotos). */
+/** Registra a próxima etapa (ou abre a confirmação de coleta, de volta da lavagem ou de entrega, com fotos). */
 export function useAcoes() {
   const { perfil, dados } = useApp();
   const toast = useToast();
   const [retirada, setRetirada] = useState<ItemCompleto | null>(null);
   const [volta, setVolta] = useState<ItemCompleto | null>(null);
+  const [entrega, setEntrega] = useState<ItemCompleto | null>(null);
   function registrar(x: ItemCompleto, etapa: Etapa) {
     if (!perfil) return;
     void app.executar({ tipo: 'evento', evento: { id: uid(), item_id: x.item.id, etapa, em: new Date().toISOString(), por_nome: perfil.nome, por_id: perfil.id } });
@@ -34,10 +35,12 @@ export function useAcoes() {
   const avancar = (x: ItemCompleto) => {
     if (x.item.etapa === 'retirada') setRetirada(x);
     else if (x.info.proxima === 'recebido') setVolta(x);
+    else if (x.info.proxima === 'entregue') setEntrega(x);
     else if (x.info.proxima) registrar(x, x.info.proxima);
   };
   const janela = (retirada && <JanelaRetirada x={retirada} aoFechar={() => setRetirada(null)} aoConfirmar={() => { registrar(retirada, retirada.info.proxima!); setRetirada(null); }} />)
-    || (volta && <JanelaRecebido x={volta} aoFechar={() => setVolta(null)} aoConfirmar={() => { registrar(volta, 'recebido'); setVolta(null); }} />);
+    || (volta && <JanelaRecebido x={volta} aoFechar={() => setVolta(null)} aoConfirmar={() => { registrar(volta, 'recebido'); setVolta(null); }} />)
+    || (entrega && <JanelaEntrega x={entrega} aoFechar={() => setEntrega(null)} aoEntregar={() => { registrar(entrega, 'entregue'); setEntrega(null); }} />);
   return { avancar, registrar, janela };
 }
 

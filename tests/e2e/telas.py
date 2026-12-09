@@ -87,6 +87,8 @@ with sync_playwright() as p:
     if rotulo == 'Marcar recebido na loja':   # a volta da lavagem pede foto e a situação
         pg.locator('.janela input[type=file]').set_input_files({'name': 'f.jpg', 'mimeType': 'image/jpeg', 'buffer': foto_jpg()})
         pg.get_by_role('button', name='Recebido OK').click(); pg.get_by_role('button', name='Confirmar recebimento').click()
+    if rotulo == 'Marcar entregue ao cliente':   # a entrega pergunta como foi
+        pg.get_by_role('button', name='Entregue OK').click(); pg.get_by_role('button', name='Confirmar entrega').click()
     expect(pg.locator('.pilula:visible')).to_contain_text('Offline ·')
     expect(pg.locator('.pilula:visible')).to_contain_text('pendente')
     pg.screenshot(path=f'{SHOTS}/offline.png')
@@ -247,7 +249,7 @@ with sync_playwright() as p:
     ctx, pg = nova_pagina(b)
     entrar(pg, 'joao')
     # um item em serviço numa empresa externa, num pedido da loja dele
-    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v4'));
+    num = pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2e-servidor-v5'));
       const it = s.itens.find(i => i.etapa === 'servico' && !i.interno && s.pedidos.find(p => p.id === i.pedido_id).loja_id === 'centro');
       return s.pedidos.find(p => p.id === it.pedido_id).numero; }""")
     pg.locator('.abas').get_by_role('button', name='Pedidos').click()
@@ -290,7 +292,7 @@ with sync_playwright() as p:
 
     # 8. agenda com limite dos carros e rota do dia
     ctx, pg = nova_pagina(b)
-    pg.add_init_script("localStorage.removeItem('e2e-servidor-v4')")  # agenda de exemplo nova
+    pg.add_init_script("localStorage.removeItem('e2e-servidor-v5')")  # agenda de exemplo nova
     entrar(pg, 'ana')
     pg.locator('.abas').get_by_role('button', name='Agenda').click()
     expect(pg.get_by_role('heading', name='Agenda', exact=True)).to_be_visible()

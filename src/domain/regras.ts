@@ -188,3 +188,16 @@ export const podeFotografar = (pedido: Pedido, eu: Perfil | null) =>
   !!eu && eu.status === 'ativo' && (eu.papel === 'admin'
     || ((eu.papel === 'func' || eu.papel === 'resp') && eu.loja_id === pedido.loja_id)
     || (eu.papel === 'mot' && pedido.logistica === 'motorista'));
+
+/**
+ * Que problema a pessoa pode registrar no item, fora das janelas de recebimento e entrega:
+ * 'volta' (item da empresa já na loja: funcionário, responsável ou admin) ou
+ * 'entrega' (item já entregue: também o motorista, quando é ele quem entrega). O banco aplica a mesma regra.
+ */
+export function problemaPossivel(item: Pick<Item, 'etapa' | 'interno'>, pedido: Pedido, eu: Perfil | null): 'volta' | 'entrega' | null {
+  if (!eu || eu.status !== 'ativo') return null;
+  const daLoja = eu.papel === 'admin' || ((eu.papel === 'func' || eu.papel === 'resp') && eu.loja_id === pedido.loja_id);
+  if (item.etapa === 'entregue') return daLoja || (eu.papel === 'mot' && pedido.logistica === 'motorista') ? 'entrega' : null;
+  if (item.etapa === 'recebido' && !item.interno) return daLoja ? 'volta' : null;
+  return null;
+}
